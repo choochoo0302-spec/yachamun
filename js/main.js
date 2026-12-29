@@ -62,7 +62,7 @@ const G = { mode: 'fist', state: 'load', time: 0, slow: 1, stop: 0, acc: 0, last
 const coarse = matchMedia('(pointer:coarse)').matches, tier = coarse ? 1 : 2;
 let life, hub, dollA, dollB;
 // what can be set by hand
-const CONF = { vol: .9, buzz: true, first: false, sense: 1, shake: 1, gore: 1, pix: 'auto', replay: true, free: {}, ...store.get('conf', {}) };
+const CONF = { vol: .9, buzz: true, first: false, punch: 'stick', sense: 1, shake: 1, gore: 1, pix: 'auto', replay: true, free: {}, ...store.get('conf', {}) };
 const tape = new Tape();
 let R, scene, view, arena, fx, snd, pad, T, clips, world, me, foe, brain, myBrain, steel, brawl, net;
 // a bout with a friend on another device. One of the two devices works it out (the host), the other one shows what it is told (the guest)
@@ -88,7 +88,7 @@ async function boot() {
   R.toneMapping = THREE.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.info.autoReset = true;
   scene = new THREE.Scene(); view = new View(R, scene, tier); snd = new Sound(); chat = new Chat($('chat'), $('watch'), $('clock'));
   pad = new Pad($('view'), {
-    tap: () => snd.start(),
+    tap: () => snd.start(), last: () => { const H = !guest() && me && me.hands; return H ? H.cur || H.last : null; }, grips: () => guest() ? me && me.hold_ || 0 : me && me.hands ? me.hands.grips : 0, steel: () => !!steel,
     kick: () => { if (online()) { net.cnt.kick++; coach('kick'); } else doKick(me); }, grab: () => { if (online()) net.cnt.grab++; else doGrab(me); }, view: flip, pause: () => pause(), look: (x, y) => { view.yawOff = clamp(view.yawOff - x * .0022, -.7, .7); view.pitchOff = clamp(view.pitchOff + y * .0022, -.4, .4); },
   });
   view.wantFirst = CONF.first; label(); document.body.dataset.kind = kind(); moves($('moves'));
@@ -131,7 +131,7 @@ async function enter(map, first, quiet) {
 // ---- what the switches do
 function set(k, v, quiet) {
   if (k === 'free') { CONF.free = { ...v }; store.set('conf', CONF); return; } CONF[k] = v; if (!quiet) store.set('conf', CONF);
-  if (k === 'vol') snd.loud(v); else if (k === 'first') { view.wantFirst = v; store.set('first', v); label(); } else if (k === 'sense') pad.sense = v; else if (k === 'shake') view.calm = v; else if (k === 'gore') { fx.much = v; for (const f of [me, foe]) if (f && f.act && f.act.skin) f.act.skin.much = v; } else if (k === 'pix') { store.set('q', null); view.scale = 1; quality(); layout(); }
+  if (k === 'vol') snd.loud(v); else if (k === 'first') { view.wantFirst = v; store.set('first', v); label(); } else if (k === 'punch') punchway(); else if (k === 'sense') pad.sense = v; else if (k === 'shake') view.calm = v; else if (k === 'gore') { fx.much = v; for (const f of [me, foe]) if (f && f.act && f.act.skin) f.act.skin.much = v; } else if (k === 'pix') { store.set('q', null); view.scale = 1; quality(); layout(); }
 }
 function quality() {
   const q = CONF.pix === 'auto' ? store.get('q', null) : null, low = CONF.pix === 'low'; view.fixed = CONF.pix !== 'auto'; view.scale = low ? .66 : q ? clamp(q[0], .5, 1) : 1; if (view.mirror) view.mirror.on = low ? false : q ? q[1] !== false : true; view.shadeOn = low ? false : q ? q[2] !== false : view.shadeCan !== false; view.targets();
@@ -424,34 +424,34 @@ function pause(force) {
 
 function buttons() {
   const on = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); snd.start(); snd.tick(); fn(e); });
-  on('helpback', () => sheet(G.state === 'pause' ? 'pause' : 'title')); on('eye', flip); on('hold', () => pause()); on('resume', () => pause()); on('how2', () => sheet('help')); on('skip', endrun);
+  on('helpback', () => sheet(G.state === 'pause' ? 'pause' : 'title')); on('eye', flip); on('hold', () => pause()); on('resume', () => pause()); on('how2', () => sheet('help')); on('pausepunch', () => { snd.tick(); set('punch', CONF.punch === 'button' ? 'stick' : 'button'); }); on('skip', endrun);
   on('goneback', () => net.random ? next() : room_()); on('goneout', () => room_());
   on('quit', async () => { if (online()) { if (net.random && G.state === 'fight') net.mark(false); net.leave(); net.meets++; G.state = 'load'; sheet(null); await room_(); return; }  const M = G.match; if (M && M.life && !M.done) life.settle(M.card, M.bet, false, left(me), M.foes.slice(0, M.k)); await home(); });
   // his own body turns with the finger
   const t = $('turn'); let x = null; t.addEventListener('pointerdown', e => { x = e.clientX; try { t.setPointerCapture(e.pointerId); } catch { } }); t.addEventListener('pointermove', e => { if (x === null) return; view.turn = (view.turn || 0) - (e.clientX - x) * .011; view.spin = 0; x = e.clientX; }); for (const k of ['pointerup', 'pointercancel']) t.addEventListener(k, () => { x = null; });
-  snd.loud(CONF.vol); pad.sense = CONF.sense; view.calm = CONF.shake;
+  snd.loud(CONF.vol); punchway(); pad.sense = CONF.sense; view.calm = CONF.shake;
 }
 
 // short hints that leave once the player has done the thing
-const BLADEHINTS = [['up', '오른쪽 화면을 위로 튕기면 찌른다. 손을 떼면 칼을 도로 뺀다', '마우스 버튼을 누른 채 위로 밀면 찌르고, 놓으면 칼을 뺀다'], ['side', '옆으로 뺐다가 반대쪽으로 그으면 벤다', '누른 채 옆으로 뺐다가 반대쪽으로 그으면 벤다'], ['down', '아래로 튕기면 배와 허벅지를 찌른다', '누른 채 아래로 밀면 배와 허벅지를 찌른다'], ['grab', '붙어서 잡기를 누르면 빈손으로 칼 든 팔을 붙든다', '붙어서 E를 누르면 빈손으로 칼 든 팔을 붙든다']];
-const HINTS = [['guard', '오른쪽 화면을 누르고 가만히 있으면 얼굴을 감싼다', '스페이스를 누르면 얼굴을 감싼다'], ['up', '누른 채 위로 튕기면 스트레이트. 계속 튕기면 두 손이 번갈아 나간다', '마우스 버튼을 누른 채 위로 밀면 그 손이 나간다'], ['side', '옆으로 뺐다가 반대쪽으로 돌리면 훅. 빠를수록 세다', '옆으로 뺐다가 반대쪽으로 돌리면 훅. 빠를수록 세다'], ['down', '아래로 튕기면 몸통을 친다', '아래로 밀면 몸통을 친다'], ['grab', '붙어서 잡기를 누르면 멱살을 잡는다. 오른쪽 화면으로 끌어 넘긴다', '붙어서 E를 누르면 멱살을 잡는다. 마우스로 끌어 넘긴다']];
+const BLADEHINTS = [['up', '오른쪽 화면을 위로 튕기면 찌른다. 손을 떼면 칼을 도로 뺀다', '마우스 버튼을 누른 채 위로 밀면 찌르고, 놓으면 칼을 뺀다', '찌르기를 누르면 찌르고, 손을 떼면 칼을 도로 뺀다', '왼쪽 클릭이나 J로 찌르고, 놓으면 칼을 뺀다'], ['side', '옆으로 뺐다가 반대쪽으로 그으면 벤다', '누른 채 옆으로 뺐다가 반대쪽으로 그으면 벤다', '베기를 누르면 옆으로 긋는다', '오른쪽 클릭이나 K는 베기다'], ['down', '아래로 튕기면 배와 허벅지를 찌른다', '누른 채 아래로 밀면 배와 허벅지를 찌른다', '배를 누르면 배와 허벅지를 찌른다', 'L을 누르면 배와 허벅지를 찌른다'], ['grab', '붙어서 잡기를 누르면 빈손으로 칼 든 팔을 붙든다', '붙어서 E를 누르면 빈손으로 칼 든 팔을 붙든다']];
+const HINTS = [['guard', '오른쪽 화면을 누르고 가만히 있으면 얼굴을 감싼다', '스페이스를 누르면 얼굴을 감싼다', '막기를 누르고 있으면 얼굴을 감싼다', '스페이스를 누르면 얼굴을 감싼다'], ['up', '누른 채 위로 튕기면 스트레이트. 계속 튕기면 두 손이 번갈아 나간다', '마우스 버튼을 누른 채 위로 밀면 그 손이 나간다', '주먹을 연달아 누르면 두 손이 번갈아 나간다', '왼쪽 클릭이나 J를 누르면 두 손이 번갈아 나간다'], ['side', '옆으로 뺐다가 반대쪽으로 돌리면 훅. 빠를수록 세다', '옆으로 뺐다가 반대쪽으로 돌리면 훅. 빠를수록 세다', '훅을 누르면 주먹이 옆에서 돌아 들어간다', '오른쪽 클릭이나 K는 훅이다'], ['down', '아래로 튕기면 몸통을 친다', '아래로 밀면 몸통을 친다', '몸통을 누르면 배를 친다', 'L을 누르면 배를 친다'], ['grab', '붙어서 잡기를 누르면 멱살을 잡는다. 오른쪽 화면으로 끌어 넘긴다', '붙어서 E를 누르면 멱살을 잡는다. 마우스로 끌어 넘긴다', '붙어서 잡기를 누르면 멱살을 잡는다. 넘기기를 누르고 있으면 넘어뜨린다', '붙어서 E를 누르면 멱살을 잡는다. J를 누르고 있으면 넘어뜨린다']];
 const TAUGHT = () => bladed() ? 'taughtDagger' : 'taughtHands';
 function coach(what, x = 0, y = 0) { if (G.hint === undefined) return; const h = (bladed() ? BLADEHINTS : HINTS)[G.hint]; if (!h) return; const ok = h[0] === what; if (ok) { G.hint++; G.hintT = .9; } }
 function hints(dt) {
   if (me.state === 'ko') { const b = me.dying <= 0 && me.downT > .5; if (b) $('hint').textContent = pad.touch ? '화면을 빠르게 두드려 정신을 차린다' : '아무 키나 빠르게 눌러 정신을 차린다'; $('hint').classList.toggle('show', b); G.outHint = true; return; } if (G.outHint) { G.outHint = false; $('hint').classList.remove('show'); }
   if (G.tipT > 0) { G.tipT -= dt; $('hint').textContent = G.tip; $('hint').classList.toggle('show', G.tipT > 0); return; }
-  if (floor()) { if (!G.floorHint) { const n = store.get('taughtFloor', 0); G.floorHint = n < 3 ? 2 : 1; if (n < 3) store.set('taughtFloor', n + 1); } if (G.floorHint === 2 && me.downT > .7) { $('hint').textContent = pad.touch ? '왼쪽은 기어서 도망, 오른쪽을 튕기면 누워서 차고 때린다. 잡기는 다리를 붙든다' : 'WASD는 기어서 도망, 마우스를 튕기면 누워서 차고 때린다. E는 다리를 붙든다'; $('hint').classList.add('show'); } return; }
+  if (floor()) { if (!G.floorHint) { const n = store.get('taughtFloor', 0); G.floorHint = n < 3 ? 2 : 1; if (n < 3) store.set('taughtFloor', n + 1); } if (G.floorHint === 2 && me.downT > .7) { $('hint').textContent = pad.touch ? `왼쪽은 기어서 도망, ${pad.easy ? '주먹을 누르면' : '오른쪽을 튕기면'} 누워서 차고 때린다. 잡기는 다리를 붙든다` : `WASD는 기어서 도망, ${pad.easy ? '클릭하면' : '마우스를 튕기면'} 누워서 차고 때린다. E는 다리를 붙든다`; $('hint').classList.add('show'); } return; }
   if (steel && me.knife.lost && me.up) { G.emptyT = (G.emptyT || 0) + dt; if (G.emptyT < 6) { $('hint').textContent = pad.touch ? '칼을 놓쳤다. 떨어진 데로 가서 줍기를 누른다' : '칼을 놓쳤다. 떨어진 데로 가서 E를 누른다'; $('hint').classList.add('show'); return; } } else if (G.emptyT) { G.emptyT = 0; $('hint').classList.remove('show'); }
   if (G.floorHint) { G.floorHint = 0; $('hint').classList.remove('show'); }
   if (G.hint === undefined) return; if (G.hintT > 0) { G.hintT -= dt; $('hint').classList.remove('show'); return; }
-  const h = (bladed() ? BLADEHINTS : HINTS)[G.hint]; if (!h) { G.hint = undefined; store.set(TAUGHT(), true); $('hint').classList.remove('show'); return; } $('hint').textContent = h[pad.touch ? 1 : 2]; $('hint').classList.add('show');
+  const h = (bladed() ? BLADEHINTS : HINTS)[G.hint]; if (!h) { G.hint = undefined; store.set(TAUGHT(), true); $('hint').classList.remove('show'); return; } $('hint').textContent = h[(pad.easy && h[3] ? 2 : 0) + (pad.touch ? 1 : 2)]; $('hint').classList.add('show');
 }
 
 // two thumbs, two hands: the left one walks, the right one is a fist. Resting it on the glass is a guard, pushing it is a blow
 function fistwork(dt, M = me, P = pad, C = G) {
   const i = P.read(), y = M.mo.yaw, s = Math.sin(y), c = Math.cos(y), H = M.hands; if (!M.up) { if (M.state === 'ko') { const g = P.pads(), n = g ? g.buttons.filter(b => b.pressed).length : 0; if (n > (C.padN || 0)) rouse(); C.padN = n; } M.walk(0, 0); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); M.cover_ = false; if (floorOf(M)) onfloor(i, P.weapon(dt), M, C, M === me && P === pad ? camYaw() : P.s.cam); return; }
   if (H.fetch) { const g = H.fetch.p, p = M.pos(), dx = g[0] - p[0], dz = g[2] - p[2], d = Math.hypot(dx, dz) || 1, v = clamp((d - .26) * 4, 0, 1.3); M.walk(dx / d * v, dz / d * v); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); M.cover_ = false; P.weapon(dt); return; }
-  const h = P.weapon(dt), r = Math.hypot(h[0], h[1]), both = H.grips === 2, mouse = P.btn.L || P.btn.R; if (steel && H.steel) H.single(mouse || !P.btn || P.touch || P.ws ? h[0] : 0, mouse || P.touch || P.ws ? h[1] : 0, dt); else if (mouse && !both) { for (const S of ['L', 'R']) H.drive(S, h[0], h[1], P.btn[S]); H.pullBy(0, 0); } else H.single(h[0], h[1], dt);
+  const h = P.weapon(dt), r = Math.hypot(h[0], h[1]), both = H.grips === 2, mouse = P.btn.L || P.btn.R; if (steel && H.steel) H.single(mouse || !P.btn || P.touch || P.ws || P.play ? h[0] : 0, mouse || P.touch || P.ws || P.play ? h[1] : 0, dt); else if (mouse && !both) { for (const S of ['L', 'R']) H.drive(S, h[0], h[1], P.btn[S]); H.pullBy(0, 0); } else H.single(h[0], h[1], dt);
   const guard = (i.guard || P.ws && r < .24 && G.time - (C.lastBlow || -9) > .22 || mouse && r < .16) && !both; if (H.h.L.live > 0 || H.h.R.live > 0) C.lastBlow = G.time; M.cover_ = !!guard;
   const k = (H.grips ? .62 : guard ? .72 : 1) * (M.heldBy ? .7 : 1), f = i.y * (i.y > 0 ? 1.45 : 1.25) * k, l = i.x * 1.2 * k; M.walk(s * f + c * l, c * f - s * l);
   // the left stick snapped back: a hop out of reach; snapped to the side: the head goes off the line
@@ -494,7 +494,11 @@ function handwork() {
   }
   grabKey(me.hands.grips, me.hands.wish);
 }
-function grabKey(grips, wish) { if (G.state !== 'fight') return; const g = grips || wish || me.near_; $('grab').classList.toggle('on', !!g); const t = me.near_ ? '줍기' : grips ? '놓기' : '잡기'; if ($('grab').textContent !== t) $('grab').textContent = t; }
+// the right thumb's stick or its buttons; and what the buttons are called just now
+function punchway() { const b = CONF.punch === 'button'; pad.drop(); pad.easy = b; document.body.dataset.punch = b ? 'button' : 'stick'; $('pausepunch').textContent = b ? '주먹 조작: 버튼' : '주먹 조작: 조이스틱'; }
+const KEYS = { fist: { jab: '주먹', hook: '훅', body: '몸통' }, steel: { jab: '찌르기', hook: '베기', body: '배' }, both: { jab: '넘기기', hook: '밀기', body: '' } };
+function keynames(m) { if (m === G.keys_) return; G.keys_ = m; for (const b of $('keys').children) { const t = KEYS[m][b.dataset.p]; if (t !== undefined) { b.textContent = t; b.hidden = !t; } } }
+function grabKey(grips, wish) { if (G.state !== 'fight') return; keynames(grips === 2 ? 'both' : steel ? 'steel' : 'fist'); const g = grips || wish || me.near_; $('grab').classList.toggle('on', !!g); const t = me.near_ ? '줍기' : grips ? '놓기' : '잡기'; if ($('grab').textContent !== t) $('grab').textContent = t; }
 
 function rules(dt) {
   arena.mood = G.state === 'fight' ? foe.dying > 0 || me.dying > 0 ? .16 : .46 : G.state === 'over' ? G.over < 2.4 ? .02 : .30 : .16;      // nobody stands still while two men go at each other
