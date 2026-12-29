@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>야차문</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#121113">
+<meta name="description" content="맨주먹, 너클, 단검. 기절해도 끝이 아니다. 한쪽이 숨이 끊어져야 끝나는 3D 물리 격투 게임. 설치 없이 바로 한다.">
+<meta property="og:type" content="website"><meta property="og:title" content="야차문"><meta property="og:description" content="기절해도 끝이 아니다. 숨이 끊어져야 끝난다."><meta property="og:url" content="https://choochoo0302-spec.github.io/yachamun/"><meta property="og:image" content="https://choochoo0302-spec.github.io/yachamun/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="load" aria-live="polite">
+  <h1 aria-label="야차문"><svg class="mark" viewBox="0 0 309.4 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 29.6Q0 15 7.5 7.5Q15 0 29.6 0Q44.2 0 51.7 7.5Q59.2 15 59.2 29.6V69.1Q59.2 83.7 51.7 91.2Q44.2 98.7 29.6 98.7Q15 98.7 7.5 91.2Q0 83.7 0 69.1ZM92.1 0H67.4V100H92.1V78.9H102V59.1H92.1V39.3H102V19.5H92.1ZM25 74.3Q25 78.9 29.6 78.9Q34.2 78.9 34.2 74.3V24.3Q34.2 19.7 29.6 19.7Q25 19.7 25 24.3ZM149.5 29.7Q149.8 44.1 152.4 54.4Q155.1 64.6 159.4 70.1Q163.8 75.6 169.4 76.3L164.3 96.2Q157.4 95.6 150.4 91.2Q143.5 86.7 138.3 77.9Q132.9 86.7 125.9 91.2Q119 95.6 112.1 96.2L107 76.3Q117 75.4 121.8 63.8Q126.6 52.3 126.8 29.7H109.5V10.3H126.2V0H150.2V10.3H166.8V29.7ZM199.3 39.6H208.9V58.8H199.3V100H175.2V2.6H199.3ZM306.7 0V43.5H216.5V0ZM281.8 24.8V18.6H241.5V24.8ZM213.9 48.4H309.4V67.1H274.1V74.8H249.2V67.1H213.9ZM241.5 72.4V80.1H306.7V100H216.5V72.4Z"/></svg></h1>
+  <p id="loadmsg">불 켜는 중</p>
+  <div id="loadtabs" aria-hidden="true"></div>
+</div>
+
+<div id="hud">
+  <div id="bars">
+    <div class="who"><div class="doll" id="dollA"></div><div class="nm"><b id="myname">나</b><div class="st"><i id="stA"></i></div><div class="dots" id="dots"></div></div></div>
+    <div class="who"><div class="doll" id="dollB"></div><div class="nm"><b id="foename"></b><div class="st"><i id="stB"></i></div><div class="dots" id="rule"></div></div></div>
+  </div>
+  <div id="live" aria-hidden="true"><i></i><span id="watch"></span><span id="clock"></span></div>
+  <ul id="chat" aria-hidden="true"></ul>
+  <div id="top"><button id="eye"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button id="hold" aria-label="멈춤"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"/></svg></button></div>
+  <div id="call" aria-live="polite"><span></span></div>
+  <div id="combo"></div>
+  <div id="hint" role="status"></div>
+</div>
+<div id="again"><b>다시 보기</b><button id="skip">넘기기</button></div>
+
+<div id="pad">
+  <div id="zoneL"></div><div id="stick"><div id="knob"></div></div>
+  <div id="zoneR"></div><div id="wstick"><div id="wknob"></div></div>
+  <button id="grab" class="key">잡기</button><button id="kick" class="key">차기</button>
+</div>
+
+<section id="title" class="sheet" aria-label="처음 화면">
+  <header id="head"><h1 aria-label="야차문"><svg class="mark" viewBox="0 0 309.4 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 29.6Q0 15 7.5 7.5Q15 0 29.6 0Q44.2 0 51.7 7.5Q59.2 15 59.2 29.6V69.1Q59.2 83.7 51.7 91.2Q44.2 98.7 29.6 98.7Q15 98.7 7.5 91.2Q0 83.7 0 69.1ZM92.1 0H67.4V100H92.1V78.9H102V59.1H92.1V39.3H102V19.5H92.1ZM25 74.3Q25 78.9 29.6 78.9Q34.2 78.9 34.2 74.3V24.3Q34.2 19.7 29.6 19.7Q25 19.7 25 24.3ZM149.5 29.7Q149.8 44.1 152.4 54.4Q155.1 64.6 159.4 70.1Q163.8 75.6 169.4 76.3L164.3 96.2Q157.4 95.6 150.4 91.2Q143.5 86.7 138.3 77.9Q132.9 86.7 125.9 91.2Q119 95.6 112.1 96.2L107 76.3Q117 75.4 121.8 63.8Q126.6 52.3 126.8 29.7H109.5V10.3H126.2V0H150.2V10.3H166.8V29.7ZM199.3 39.6H208.9V58.8H199.3V100H175.2V2.6H199.3ZM306.7 0V43.5H216.5V0ZM281.8 24.8V18.6H241.5V24.8ZM213.9 48.4H309.4V67.1H274.1V74.8H249.2V67.1H213.9ZM241.5 72.4V80.1H306.7V100H216.5V72.4Z"/></svg></h1><div id="slip"><b id="rank"></b><span id="gauge" role="img"></span><span id="purse"></span></div></header>
+  <div id="tab-card" class="tab"><div id="wall"></div><p id="togo" class="under"></p></div>
+  <div id="tab-self" class="tab" hidden><div id="turn" aria-hidden="true"></div><div class="form" id="chart"></div></div>
+  <div id="tab-free" class="tab" hidden><div id="mine"></div><div id="picks"><div id="foes" class="strip" role="group" aria-label="상대"></div><div id="maps" class="strip" role="group" aria-label="싸울 곳"></div><div id="modes"></div></div></div>
+  <div id="tab-set" class="tab" hidden><div class="form" id="sets"></div></div>
+  <nav id="nav" role="tablist" aria-label="메뉴"><button role="tab" data-tab="card">대진</button><button role="tab" data-tab="self">내 몸</button><button role="tab" data-tab="free">자유 대결</button><button role="tab" data-tab="set">설정</button></nav>
+</section>
+
+<section id="bout" class="sheet over" aria-label="전단"><button id="fold" class="shut">접어 두기</button><div class="open"><div class="sheetp"></div><div class="tabs"></div></div><div class="note" id="boutnote"></div></section>
+
+<section id="help" class="sheet over"><div class="form">
+  <h2>조작법</h2>
+  <p>한쪽이 죽을 때까지 싸운다. 쓰러져도, 기절해도 끝이 아니다. 숨이 끊어져야 끝난다.</p>
+  <div id="moves" class="fp"></div>
+  <dl class="rows ph"><dt>걷기</dt><dd>왼쪽 화면을 끈다</dd><dt>막기</dt><dd>오른쪽 화면을 누르고 가만히 있으면 얼굴을 감싼다</dd><dt>주먹</dt><dd>누른 채 위로 튕기면 스트레이트, 아래는 몸통. 왼쪽으로 밀면 왼손, 오른쪽으로 밀면 오른손이 나간다</dd><dt>휘두르기</dt><dd>옆으로 뺐다가 반대쪽으로 돌리면 훅. 아래에서 위로 훑으면 어퍼컷. 빠를수록 세다</dd><dt>잡기</dt><dd>붙어서 누르면 멱살을 잡는다. 오른쪽 화면으로 끌고 밀고 돌려서 넘어뜨린다. 목을 오래 잡으면 조른다</dd><dt>차기</dt><dd>밀어 차서 거리를 벌린다</dd><dt>피하기</dt><dd>왼쪽 화면을 뒤로 확 당기면 물러나고, 옆으로 확 밀면 머리를 뺀다</dd><dt>누운 상대</dt><dd>다가가서 주먹을 내면 무릎을 꿇고 내려친다. 차기는 밟는다. 기절한 채로 놔두면 깨어나서 또 덤빈다</dd><dt>내가 누웠을 때</dt><dd>왼쪽 화면으로 기어서 빠지고, 오른쪽을 튕기면 누운 채 차고 때린다. 잡기는 상대 다리를 붙들어 넘어뜨린다</dd></dl>
+  <dl class="rows pc"><dt>W A S D</dt><dd>걷기</dd><dt>마우스 왼쪽·오른쪽</dt><dd>누르면 왼손·오른손을 든다. 누른 채 움직이면 그 손이 따라 움직인다</dd><dt>누른 채 밀기</dt><dd>위는 얼굴, 아래는 몸통, 옆에서 반대쪽으로 돌리면 훅, 아래에서 위로는 어퍼컷. 빠를수록 세다</dd><dt>스페이스</dt><dd>막기</dd><dt>E</dt><dd>잡기와 놓기. 잡은 채 마우스로 끌고 민다</dd><dt>F</dt><dd>차기</dd><dt>쓰러졌을 때</dt><dd>WASD로 기어서 빠지고, 마우스를 튕기면 누운 채 차고 때린다. E는 다리를 붙든다</dd><dt>V</dt><dd>1인칭과 3인칭 바꾸기</dd><dt>게임패드</dt><dd>왼쪽 스틱은 걷기, 오른쪽 스틱은 주먹, 어깨 버튼은 잡기, 방아쇠는 막기, A는 차기</dd></dl>
+  <dl class="rows ph wp"><dt>걷기</dt><dd>왼쪽 화면을 끈다</dd><dt>찌르기</dt><dd>오른쪽 화면을 위로 튕기면 가슴, 아래로 튕기면 배와 허벅지. 빠르고 가까울수록 깊이 박힌다</dd><dt>빼기</dt><dd>손을 떼면 칼을 도로 뺀다. 깊이 박힌 칼은 잘 안 빠진다. 안 빠지면 차서 밀어낸다</dd><dt>베기</dt><dd>옆으로 뺐다가 반대쪽으로 긋는다</dd><dt>막기</dt><dd>누르고 가만히 있으면 팔로 가린다. 대신 팔을 베인다</dd><dt>잡기</dt><dd>빈손으로 칼 든 팔을 붙든다</dd><dt>차기</dt><dd>밀어 차서 거리를 벌린다</dd><dt>물러나기</dt><dd>왼쪽 화면을 뒤로 확 당긴다</dd></dl>
+  <dl class="rows pc wp"><dt>W A S D</dt><dd>걷기</dd><dt>마우스</dt><dd>버튼을 누른 채 위로 밀면 가슴, 아래로 밀면 배와 허벅지를 찌른다. 놓으면 칼을 뺀다</dd><dt>누른 채 긋기</dt><dd>옆으로 뺐다가 반대쪽으로 그으면 벤다</dd><dt>스페이스</dt><dd>팔로 가리기</dd><dt>E</dt><dd>빈손으로 칼 든 팔 붙들기</dd><dt>F</dt><dd>차기. 박힌 칼을 뺄 때도 쓴다</dd><dt>V</dt><dd>1인칭과 3인칭 바꾸기</dd><dt>게임패드</dt><dd>왼쪽 스틱은 걷기, 오른쪽 스틱은 칼, 어깨 버튼은 잡기, 방아쇠는 막기, A는 차기</dd></dl>
+  <p class="wp">한 번 찔렸다고 바로 죽지 않는다. 피가 빠지는 만큼 힘이 빠지고, 팔을 다치면 칼이 느려지고, 다리를 다치면 절뚝인다.</p>
+  <p class="kp">너클을 끼면 스쳐도 찢어진다. 막는 팔도 금방 상한다.</p>
+  <p>기절하면 이름 밑 막대가 빨갛게 바뀐다. 그게 남은 숨이다. 내가 기절하면 화면을 빠르게 두드려야 빨리 깬다.</p>
+  <p class="fp">체력 막대는 없다. 머리를 맞으면 다리가 풀리고, 몸통을 맞으면 숨이 막히고, 팔로 막으면 팔이 상한다. 숨이 차면 주먹이 가벼워진다.</p>
+  <p class="credit">사람 모델 Microsoft Rocketbox, 동작 기록 CMU 모션 캡처, 3D 그리기 three.js, 글꼴 Black Han Sans와 Gothic A1. <a href="licence.txt" target="_blank" rel="noopener">사용 조건</a></p>
+  <button id="helpback" class="slab">알겠다</button>
+</div></section>
+
+<section id="pause" class="sheet over"><div class="banner"><h2>잠깐</h2><button id="resume" class="slab">계속 싸우기</button><button id="how2" class="plain">조작법</button><button id="quit" class="plain">그만두고 나가기</button></div></section>
+
+<section id="end" class="sheet over"><div class="open"><div class="sheetp" id="endpic"></div><div class="endrows"><ul id="stats"></ul></div><div class="tabs" id="endtabs"></div></div><p class="sr" id="endline" role="status"></p></section>
+
+
+<section id="gate" aria-label="들어가기 전에"><div class="banner"><h2>어른만</h2><p>주먹과 칼로 싸우는 게임이다. 피가 나오고 사람이 죽는다. 모두 지어낸 이야기고, 실제 인물이나 단체와 상관없다.</p><button id="enter" class="slab">어른이다, 들어간다</button></div></section>
+<script>(()=>{const g=document.getElementById('gate');let ok=false;try{ok=localStorage.getItem('yachamun.adult')==='1'}catch{}if(!ok)g.classList.add('show');document.getElementById('enter').addEventListener('click',()=>{g.classList.remove('show');try{localStorage.setItem('yachamun.adult','1')}catch{}})})()</script>
+
+<script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
