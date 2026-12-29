@@ -27,6 +27,7 @@ import { Pad } from './pad.js';
 import { FOES } from './brain.js';
 import { Knife } from './knife.js';
 import { Steel } from './steel.js';
+import { Cheat, word } from './cheat.js';
 import { GearLook } from './gearlook.js';
 import { Career, RANKS, won as cash } from './career.js';
 import { Hub, Doll, moves } from './hub.js';
@@ -64,7 +65,7 @@ let life, hub, dollA, dollB;
 // what can be set by hand
 const CONF = { vol: .9, buzz: true, first: false, punch: 'stick', sense: 1, shake: 1, gore: 1, pix: 'auto', replay: true, free: {}, ...store.get('conf', {}) };
 const tape = new Tape();
-let R, scene, view, arena, fx, snd, pad, T, clips, world, me, foe, brain, myBrain, steel, brawl, net;
+let R, scene, view, arena, fx, snd, pad, T, clips, world, me, foe, brain, myBrain, steel, brawl, net, cheat = null;
 // a bout with a friend on another device. One of the two devices works it out (the host), the other one shows what it is told (the guest)
 const online = () => !!(G.match && G.match.online), guest = () => online() && net.role === 'guest', hosting = () => online() && net.role === 'host', pair = () => guest() ? [foe, me] : [me, foe], ix = f => f === pair()[0] ? 0 : 1, r3 = v => Math.round(v * 1000) / 1000, r3s = L => L ? L.map(r3) : null;
 const cast = (k, ...a) => { if (hosting()) net.cast(k, a); };
@@ -93,7 +94,7 @@ async function boot() {
   });
   view.wantFirst = CONF.first; label(); document.body.dataset.kind = kind(); moves($('moves'));
   life = new Career(store, ORDER, Object.keys(MAPS)); dollA = new Doll($('dollA')); dollB = new Doll($('dollB'));
-  hub = new Hub(life, { order: ORDER, me: ME, maps: MAPS, conf: CONF, now: () => G.map, foe: k => FOES[k], img: cut, tick: () => { snd.start(); snd.tick(); }, rip: () => { snd.start(); snd.rip(); buzz(18); }, page: () => { snd.start(); snd.page(); }, sheet, sign, free, tab: page, net: () => net && net.draw(), beaten: k => store.get(WON[k] || 'won', []), set, body: () => { if (me && mine() === ME) { me.act.U.bulk.value.set(...life.bulk); } }, help: () => sheet('help') });
+  hub = new Hub(life, { order: ORDER, me: ME, maps: MAPS, conf: CONF, now: () => G.map, foe: k => FOES[k], img: cut, tick: () => { snd.start(); snd.tick(); }, rip: () => { snd.start(); snd.rip(); buzz(18); }, page: () => { snd.start(); snd.page(); }, sheet, sign, free, tab: page, net: () => net && net.draw(), beaten: k => store.get(WON[k] || 'won', []), set, body: () => { if (me && mine() === ME) { me.act.U.bulk.value.set(...life.bulk); } }, cheat: () => { $('cheat').classList.add('show'); $('cheatno').value = ''; $('cheatno').focus({ preventScroll: true }); }, help: () => sheet('help') });
   net = new Net({ hub, order: ORDER, me: ME, maps: MAPS, foe: k => FOES[k], now: () => G.map, saved: CONF.net, keep: v => { CONF.net = v; store.set('conf', CONF); }, meet, lost: apart_, quiet: b => note(b ? `${net.pal} 쪽 연결이 흔들린다` : ''), away: b => note(b ? `${net.pal}가 잠깐 자리를 비웠다` : ''), seeking, found, warm, wants, told: v => v ? store.set('stranger', 1) : store.get('stranger', 0), power: () => tier + (navigator.hardwareConcurrency >= 8 ? .5 : 0), tick: () => { snd.start(); snd.tick(); }, note, letters: fullType }); net.bind();
   buttons(); layout(); addEventListener('resize', layout); { const again = () => { for (const t of [60, 400, 1500]) setTimeout(() => { if (innerWidth !== G.lw || innerHeight !== G.lh) layout(); }, t); }; again(); addEventListener('orientationchange', again); addEventListener('pageshow', again); }      // an iPhone tells the size of the glass a moment too late
   for (const e of ['touchend', 'click']) addEventListener(e, () => { if (snd.ready) snd.start(); }, { passive: true });      // and lets sound go on only from there, once a call has cut it off
@@ -174,7 +175,7 @@ async function pairUp(key) {
     // what he has stood in goes with him, fainter every step
     if (w[S] > .07) { const y = f.mo.feet[S].yaw, s = f.rig.s; arena.print(p[0] + Math.sin(y) * .035 * s, p[1] + Math.cos(y) * .035 * s, Math.atan2(Math.cos(y), Math.sin(y)), Math.min(.62, w[S] * .75), false, s); w[S] *= .74; } if (on > .16) w[S] = Math.max(w[S], Math.min(1, on * 1.1)); if (arena.soft) arena.press(p[0] + Math.sin(f.mo.feet[S].yaw) * .035, p[1] + Math.cos(f.mo.feet[S].yaw) * .035, Math.atan2(Math.cos(f.mo.feet[S].yaw), Math.sin(f.mo.feet[S].yaw)), .75, name === 'yacha' ? 1 : 0, .15 * f.rig.s); if (arena.tread) { const q = arena.tread(p[0], p[1], sat((sp - .2) / 1.6), fx); if (q > .5) w[S] *= .8; } if (f.mo.lame[S] > .25 && G.state === 'fight' && Math.random() < .7) snd.scrape(.30 * f.mo.lame[S]); if (sp > .5) { snd.foot(sat(sp / 2)); if (Math.random() < .5) fx.sand(p[0], p[1], .06 + .08 * sat(sp - .8)); } }; return f; };
   const z0 = bladed() ? 1.15 : .85, form = [18, 3]; tape.clear(); me = on_ ? mk(my, far_ ? 1 : 0, far_ ? z0 : -z0, far_ ? Math.PI : 0, EVEN, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form) : mk(my, 0, -z0, 0, G.match && G.match.life ? life.stat() : my === ME ? { wind: 1.1, tough: 1.12 } : { ...FOES[my].stat, wind: Math.max(1, FOES[my].stat.wind) }, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form); foe = on_ ? mk(key, far_ ? 0 : 1, far_ ? -z0 : z0, far_ ? 0 : Math.PI, EVEN, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form) : mk(key, 1, z0, Math.PI, F.stat, F.lead, F.taste, form); me.foe = foe; foe.foe = me;
-  fx.people = [me.act, foe.act]; brain = null; myBrain = null; steel = null;
+  fx.people = [me.act, foe.act]; brain = null; myBrain = null; steel = null; if (cheat) { cheat.dispose(); cheat = null; }
   brawl = new Brawl(world, [me, foe], { blow, over: f => death(f), cold, woke, fading, real: () => G.state === 'fight', say: k => snd[k] && snd[k]() }); const env = arena.env && arena.env.texture;
   if (bladed()) {
     for (const f of [me, foe]) { f.knife = f.hands.steel = new Knife(f, f.mo.rear, world); f.held = new GearLook(f, 'dagger', env, scene); }
@@ -211,7 +212,7 @@ const NOSTRIL = [.008, -.049, .040], LIP = [.015, -.070, .037], BROW = [.042, .0
 const onHead = (f, l, flip = 1) => { const c = f.rig.eye, s = f.rig.s; return [c[0] + l[0] * s * flip, c[1] + l[1] * s, c[2] + l[2] * s]; };
 function blow(e) {
   if (hosting()) cast('bl', [ix(e.by), ix(e.on), e.part, r3s(e.p), r3s(e.dir), e.zone, r3(e.force), r3(e.dmg), (e.blocked ? 1 : 0) | (e.chin ? 2 : 0) | (e.kick ? 4 : 0) | (e.ko ? 8 : 0) | (e.again ? 16 : 0) | (e.iron ? 32 : 0) | (e.dead ? 64 : 0), r3s(e.local), e.S || '', e.by.combo || 0]);
-  if (steel && e.kick) steel.boot(e);
+  if (steel && e.kick) steel.boot(e); if (cheat) cheat.struck(e);
   const { by, on, p, dir, zone, force, blocked, chin } = e, dmg = e.dmg * 2.2, k = sat(dmg / 17), mine = on === me, show = G.state === 'fight' || G.state === 'over';
   if (G.state === 'title') { on.hp = Math.max(on.hp, 46); }
   snd.blow(blocked ? sat(force / 9) : Math.max(.10, k), zone, blocked, e.ko); if (e.iron) snd.clack(.10 + .30 * (blocked ? sat(force / 9) : k), true);
@@ -425,7 +426,8 @@ function pause(force) {
 
 function buttons() {
   const on = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); snd.start(); snd.tick(); fn(e); });
-  on('helpback', () => sheet(G.state === 'pause' ? 'pause' : 'title')); on('eye', flip); on('hold', () => pause()); on('resume', () => pause()); on('how2', () => sheet('help')); on('pausepunch', () => { snd.tick(); set('punch', CONF.punch === 'button' ? 'stick' : 'button'); }); on('skip', endrun);
+  on('helpback', () => sheet(G.state === 'pause' ? 'pause' : 'title')); on('eye', flip); on('hold', () => pause()); on('resume', () => pause()); on('how2', () => sheet('help')); { const go = () => { const ok = word($('cheatno').value); $('cheatno').blur(); if (!ok) { snd.tick(); $('cheatno').value = ''; note('그런 코드는 없다'); return; } $('cheat').classList.remove('show'); snd.start(); snd.gong(); if (CONF.cheat === undefined) set('cheat', 'fire'); note('치트가 풀렸다. 불꽃 주먹과 총을 고를 수 있다'); hub.kept.clear(); hub.draw(); }; on('cheatgo', go); on('cheatno_', () => $('cheat').classList.remove('show')); $('cheatno').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); }); }
+  on('pausepunch', () => { snd.tick(); set('punch', CONF.punch === 'button' ? 'stick' : 'button'); }); on('skip', endrun);
   on('goneback', () => net.random ? next() : room_()); on('goneout', () => room_());
   on('quit', async () => { if (online()) { if (net.random && G.state === 'fight') net.mark(false); net.leave(); net.meets++; G.state = 'load'; sheet(null); await room_(); return; }  const M = G.match; if (M && M.life && !M.done) life.settle(M.card, M.bet, false, left(me), M.foes.slice(0, M.k)); await home(); });
   // his own body turns with the finger
@@ -452,7 +454,7 @@ function hints(dt) {
 function fistwork(dt, M = me, P = pad, C = G) {
   const i = P.read(), y = M.mo.yaw, s = Math.sin(y), c = Math.cos(y), H = M.hands; if (!M.up) { if (M.state === 'ko') { const g = P.pads(), n = g ? g.buttons.filter(b => b.pressed).length : 0; if (n > (C.padN || 0)) rouse(); C.padN = n; } M.walk(0, 0); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); M.cover_ = false; if (floorOf(M)) onfloor(i, P.weapon(dt), M, C, M === me && P === pad ? camYaw() : P.s.cam); return; }
   if (H.fetch) { const g = H.fetch.p, p = M.pos(), dx = g[0] - p[0], dz = g[2] - p[2], d = Math.hypot(dx, dz) || 1, v = clamp((d - .26) * 4, 0, 1.3); M.walk(dx / d * v, dz / d * v); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); M.cover_ = false; P.weapon(dt); return; }
-  const h = P.weapon(dt), r = Math.hypot(h[0], h[1]), both = H.grips === 2, mouse = P.btn.L || P.btn.R; if (steel && H.steel) H.single(mouse || !P.btn || P.touch || P.ws || P.play ? h[0] : 0, mouse || P.touch || P.ws || P.play ? h[1] : 0, dt); else if (mouse && !both) { for (const S of ['L', 'R']) H.drive(S, h[0], h[1], P.btn[S]); H.pullBy(0, 0); } else H.single(h[0], h[1], dt);
+  const h = P.weapon(dt), r = Math.hypot(h[0], h[1]), both = H.grips === 2, mouse = P.btn.L || P.btn.R; if (M === me && cheat && cheat.gun && !both) cheat.hold(H, h, dt); else if (steel && H.steel) H.single(mouse || !P.btn || P.touch || P.ws || P.play ? h[0] : 0, mouse || P.touch || P.ws || P.play ? h[1] : 0, dt); else if (mouse && !both) { for (const S of ['L', 'R']) H.drive(S, h[0], h[1], P.btn[S]); H.pullBy(0, 0); } else H.single(h[0], h[1], dt);
   const guard = (i.guard || P.ws && r < .24 && G.time - (C.lastBlow || -9) > .22 || mouse && r < .16) && !both; if (H.h.L.live > 0 || H.h.R.live > 0) C.lastBlow = G.time; M.cover_ = !!guard;
   const k = (H.grips ? .62 : guard ? .72 : 1) * (M.heldBy ? .7 : 1), f = i.y * (i.y > 0 ? 1.45 : 1.25) * k, l = i.x * 1.2 * k; M.walk(s * f + c * l, c * f - s * l);
   // the left stick snapped back: a hop out of reach; snapped to the side: the head goes off the line
@@ -472,6 +474,11 @@ function doKick(f) { if (floorOf(f)) f.ground.ask.kick = 1; else if (liveOf(f) &
 function doGrab(f) { if (floorOf(f)) { f.ground.ask.grab = 1; return; } if (!liveOf(f) || !f.hands) return; const H = f.hands; if (f.near_ && !H.fetch) { H.fetch = { t: 0, p: f.held.loose.g }; return; } if (H.grips || H.wish) H.want(false), H.let_(); else H.want(true); }
 
 // ------------------------------------------------------------------ one step of the world
+// what the word has unlocked: against the machine only, with bare hands or the knuckles
+function cheats() {
+  const k = CONF.cheat && !online() && !steel && G.state !== 'title' ? CONF.cheat : ''; if ((cheat ? cheat.k : '') === k && (!cheat || cheat.me === me)) return; if (cheat) { cheat.dispose(); cheat = null; } if (!k) return;
+  const env = arena.env && arena.env.texture; cheat = new Cheat(k, { scene, view, snd, brawl, me, env, low: tier < 2, foe: () => foe, tip: (t, s) => tip(t, s), real: () => G.state === 'fight' }); if (k === 'gun') tip(pad.easy ? '쏘기는 몸통, 머리와 다리는 따로 누른다' : '위로 튕기면 몸통, 옆은 머리, 아래는 다리를 쏜다', 5);
+}
 function step(dt) {
   G.time += dt;
   if (G.state === 'fight') {
@@ -482,7 +489,7 @@ function step(dt) {
   else if (G.state === 'ready' || G.state === 'gone') { for (const f of [me, foe]) { f.walk(0, 0); for (const S of ['L', 'R']) f.hands.drive(S, 0, 0, false); } }
   else if (G.state === 'over') { const w = G.won ? me : foe; if (w.up) apart(w, w.foe); else w.walk(0, 0); w.guard(false); w.spent = G.over > .8; if (w.hands) for (const S of ['L', 'R']) w.hands.drive(S, 0, 0, false); if (w.mo.strike && w.mo.strike.state === 'load') w.mo.strike = null; }
   for (const f of [me, foe]) { const k = f.mo.strike; if (k && k.state === 'go') f.lastFist = 'hand' + k.S; if (f.hands) for (const S of ['L', 'R']) if (f.hands.h[S].live > 0) f.lastFist = 'hand' + S; }
-  me.byHand = G.state === 'fight'; if (online()) foe.byHand = me.byHand; me.update(dt); foe.update(dt); world.step(dt); me.after(dt); foe.after(dt); brawl.update(dt); if (steel) steel.update(dt); handwork();
+  me.byHand = G.state === 'fight'; if (online()) foe.byHand = me.byHand; me.update(dt); foe.update(dt); world.step(dt); me.after(dt); foe.after(dt); brawl.update(dt); if (steel) steel.update(dt); cheats(); if (cheat) cheat.update(dt); handwork();
   for (const f of [me, foe]) f.comboT = Math.max(0, f.comboT - dt);
 }
 
@@ -497,9 +504,9 @@ function handwork() {
 }
 // the right thumb's stick or its buttons; and what the buttons are called just now
 function punchway() { const b = CONF.punch === 'button'; pad.drop(); pad.easy = b; document.body.dataset.punch = b ? 'button' : 'stick'; $('pausepunch').textContent = b ? '주먹 조작: 버튼' : '주먹 조작: 조이스틱'; }
-const KEYS = { fist: { jab: '주먹', hook: '훅', body: '몸통' }, steel: { jab: '찌르기', hook: '베기', body: '배' }, both: { jab: '넘기기', hook: '밀기', body: '' } };
+const KEYS = { fist: { jab: '주먹', hook: '훅', body: '몸통' }, steel: { jab: '찌르기', hook: '베기', body: '배' }, gun: { jab: '쏘기', hook: '머리', body: '다리' }, both: { jab: '넘기기', hook: '밀기', body: '' } };
 function keynames(m) { if (m === G.keys_) return; G.keys_ = m; for (const b of $('keys').children) { const t = KEYS[m][b.dataset.p]; if (t !== undefined) { b.textContent = t; b.hidden = !t; } } }
-function grabKey(grips, wish) { if (G.state !== 'fight') return; keynames(grips === 2 ? 'both' : steel ? 'steel' : 'fist'); const g = grips || wish || me.near_; $('grab').classList.toggle('on', !!g); const t = me.near_ ? '줍기' : grips ? '놓기' : '잡기'; if ($('grab').textContent !== t) $('grab').textContent = t; }
+function grabKey(grips, wish) { if (G.state !== 'fight') return; keynames(grips === 2 ? 'both' : steel ? 'steel' : cheat && cheat.gun ? 'gun' : 'fist'); const g = grips || wish || me.near_; $('grab').classList.toggle('on', !!g); const t = me.near_ ? '줍기' : grips ? '놓기' : '잡기'; if ($('grab').textContent !== t) $('grab').textContent = t; }
 
 function rules(dt) {
   arena.mood = G.state === 'fight' ? foe.dying > 0 || me.dying > 0 ? .16 : .46 : G.state === 'over' ? G.over < 2.4 ? .02 : .30 : .16;      // nobody stands still while two men go at each other
@@ -516,7 +523,7 @@ function rules(dt) {
     G.over += dt; if (G.cut && G.over > 1.1) { G.cut = false; view.mode = 'ko'; view.first = 0; view.snapNow = true; view.orbit = me.mo.yaw + 1.1; } if (G.over > 1.5) G.slow = mix(G.slow, 1, ease(1.6, dt)); if (!G.endT || G.endT < G.t0) G.endT = G.time; if (!G.still && G.over > .2) G.keep = true;
     while (G.hearts.length && G.over > G.hearts[0]) { G.hearts.shift(); snd.heart(); }      // it beats slower, and then it does not
     if (G.over > 1.5 && G.over - dt <= 1.5) say(G.more ? `${G.match.k + 1}명째` : '숨이 멎었다'); if (G.over > 2.7 && G.over - dt <= 2.7 && G.won) { arena.roar(.9); snd.roar(.8); }
-    if (G.over > (G.more ? 2.9 : 3.7) && !G.busy) { say(''); if (G.more) again(); else if (CONF.replay && tape.hit && tape.ready(G.won ? foe : me)) rerun(); else finish(); }
+    if (G.over > (G.more ? 2.9 : 3.7) && !G.busy) { say(''); if (G.more) again(); else if (CONF.replay && !cheat && tape.hit && tape.ready(G.won ? foe : me)) rerun(); else finish(); }
   }
   if (G.comboT > 0 && (G.comboT -= dt) <= 0) $('combo').classList.remove('show');
 }
@@ -583,4 +590,4 @@ function show(real, n, h, dt) {
 
 boot().catch(e => { console.error(e); $('loadmsg').textContent = '불러오지 못했다. 새로고침하면 다시 해 본다'; });
 // hooks for checking the game from outside
-window.yacha = { G, MAPS, start, found, get net() { return net; }, meet, get life() { return life; }, get hub() { return hub; }, get brawl() { return brawl; }, get DB() { return DB; }, get R() { return R; }, get me() { return me; }, get foe() { return foe; }, get view() { return view; }, get arena() { return arena; }, get fx() { return fx; }, get brain() { return brain; }, get steel() { return steel; }, get pad() { return pad; }, tape, CONF, set, page, finish, free, enter, begin, frame, pause, flip, title, blow, rouse };
+window.yacha = { get cheat() { return cheat; }, G, MAPS, start, found, get net() { return net; }, meet, get life() { return life; }, get hub() { return hub; }, get brawl() { return brawl; }, get DB() { return DB; }, get R() { return R; }, get me() { return me; }, get foe() { return foe; }, get view() { return view; }, get arena() { return arena; }, get fx() { return fx; }, get brain() { return brain; }, get steel() { return steel; }, get pad() { return pad; }, tape, CONF, set, page, finish, free, enter, begin, frame, pause, flip, title, blow, rouse };
