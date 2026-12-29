@@ -30,8 +30,10 @@ export async function unpack(buf) {
 }
 // where the files are: beside the page, or carried inside it (window.CARGO, the one-file version)
 const cargo = n => { const C = typeof window !== 'undefined' && window.CARGO; return C && C[n]; };
-const get = async n => { const r = await fetch('assets/' + n); if (!r.ok) throw Error(`${n} ${r.status}`); return r; };
+// a public page marks every file with what is in it (window.MARKS), so that nobody is shown a mix of the old and the new
+const way = n => { const M = typeof window !== 'undefined' && window.MARKS; return `assets/${n}${M && M[n] ? `?v=${M[n]}` : ''}`; };
+const get = async n => { const r = await fetch(way(n)); if (!r.ok) throw Error(`${n} ${r.status}`); return r; };
 export const file = async n => cargo(n) ? cargo(n)() : (await get(n)).arrayBuffer();
 export const load = async n => { n += '.pack.json'; if (cargo(n)) return unpack(cargo(n)()); const t = atob(await (await get(n)).json()), b = new Uint8Array(t.length); for (let i = 0; i < b.length; i++) b[i] = t.charCodeAt(i); return unpack(b.buffer); };
 const urls = {}, MIME = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
-export const at = n => cargo(n) ? urls[n] || (urls[n] = URL.createObjectURL(new Blob([cargo(n)()], { type: MIME[n.split('.').pop()] || '' }))) : 'assets/' + n;
+export const at = n => cargo(n) ? urls[n] || (urls[n] = URL.createObjectURL(new Blob([cargo(n)()], { type: MIME[n.split('.').pop()] || '' }))) : way(n);

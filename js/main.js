@@ -30,7 +30,7 @@ import { Steel } from './steel.js';
 import { GearLook } from './gearlook.js';
 import { Career, RANKS, won as cash } from './career.js';
 import { Hub, Doll, moves } from './hub.js';
-import { Net, able, room } from './net.js';
+import { Net, able, room, match } from './net.js';
 import { thumbs } from './wire.js';
 import { roll, verdict } from './paper.js';
 import { Tape, pace } from './replay.js';
@@ -94,10 +94,10 @@ async function boot() {
   view.wantFirst = CONF.first; label(); document.body.dataset.kind = kind(); moves($('moves'));
   life = new Career(store, ORDER, Object.keys(MAPS)); dollA = new Doll($('dollA')); dollB = new Doll($('dollB'));
   hub = new Hub(life, { order: ORDER, me: ME, maps: MAPS, conf: CONF, now: () => G.map, foe: k => FOES[k], img: cut, tick: () => { snd.start(); snd.tick(); }, rip: () => { snd.start(); snd.rip(); buzz(18); }, page: () => { snd.start(); snd.page(); }, sheet, sign, free, tab: page, net: () => net && net.draw(), beaten: k => store.get(WON[k] || 'won', []), set, body: () => { if (me && mine() === ME) { me.act.U.bulk.value.set(...life.bulk); } }, help: () => sheet('help') });
-  net = new Net({ hub, order: ORDER, me: ME, maps: MAPS, foe: k => FOES[k], now: () => G.map, saved: CONF.net, keep: v => { CONF.net = v; store.set('conf', CONF); }, meet, lost: apart_, quiet: b => note(b ? '친구 쪽 연결이 흔들린다' : ''), away: b => note(b ? '친구가 잠깐 자리를 비웠다' : ''), tick: () => { snd.start(); snd.tick(); }, note, letters: fullType }); net.bind();
+  net = new Net({ hub, order: ORDER, me: ME, maps: MAPS, foe: k => FOES[k], now: () => G.map, saved: CONF.net, keep: v => { CONF.net = v; store.set('conf', CONF); }, meet, lost: apart_, quiet: b => note(b ? `${net.pal} 쪽 연결이 흔들린다` : ''), away: b => note(b ? `${net.pal}가 잠깐 자리를 비웠다` : ''), seeking, found, warm, wants, told: v => v ? store.set('stranger', 1) : store.get('stranger', 0), power: () => tier + (navigator.hardwareConcurrency >= 8 ? .5 : 0), tick: () => { snd.start(); snd.tick(); }, note, letters: fullType }); net.bind();
   buttons(); layout(); addEventListener('resize', layout);
   await type; await enter(MAPS[store.get('map', 'garage')] ? store.get('map', 'garage') : 'garage', true);
-  if (room() && able) { hub.tab('net'); net.enter(room()); }
+  if (room() && able) { hub.tab('net'); net.enter(room()); } else if (match() && able) { hub.tab('net'); net.ask(); }
   document.addEventListener('visibilitychange', () => { if (online()) { if (net.link) net.link.say({ k: 'away', on: document.hidden }); return; } if (document.hidden && G.state === 'fight') pause(true); });
   // a phone that was busy with something else may have thrown the whole picture away; much of it is drawn only once, so start afresh
   $('view').addEventListener('webglcontextlost', () => { if (G.state === 'fight') pause(true); });
@@ -144,7 +144,7 @@ async function page(k) {
 }
 
 // in a life of bouts the dead stay dead: who comes next is his brother
-const named = k => online() ? { title: callme(net.yours) } : G.match && G.match.life ? life.who(k, FOES[k]) : FOES[k];
+const named = k => online() ? { title: G.match.his } : G.match && G.match.life ? life.who(k, FOES[k]) : FOES[k];
 const withh = t => t + ((t.charCodeAt(t.length - 1) - 44032) % 28 ? '과' : '와');
 const live = () => G.state === 'fight' && me && me.up, floor = () => G.state === 'fight' && me && me.ground && me.state === 'down';
 
@@ -312,7 +312,7 @@ function death(f) {
 // ------------------------------------------------------------------ screens
 function say(t) { const e = $('call'), x = e.firstElementChild; if (!t) { if (e.classList.contains('show')) e.className = 'show gone'; return; } x.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'show'; }
 function count(n, t, s) { const e = $('combo'), b = document.createElement('b'); b.textContent = n; e.replaceChildren(b, t); e.classList.add('show'); G.comboT = s; }
-function sheet(id) { for (const e of document.querySelectorAll('.sheet')) e.classList.toggle('show', e.id === id); }
+function sheet(id) { for (const e of document.querySelectorAll('.sheet')) if (e.id !== 'found') e.classList.toggle('show', e.id === id); }
 function label() { $('eye').classList.toggle('own', view.wantFirst); $('eye').setAttribute('aria-label', view.wantFirst ? '1인칭 시점, 눌러서 3인칭으로' : '3인칭 시점, 눌러서 1인칭으로'); }
 function flip() { set('first', !view.wantFirst); }
 
@@ -323,7 +323,7 @@ function title(same) {
 
 // a bout from the wall: pay, go there, fight
 async function sign(c, bet) {
-  if (G.busy || !life.pay(c, bet)) { sheet('title'); return; } start({ life: true, card: c, bet, kind: c.kind, foes: c.foes, map: c.map, edge: life.edge(c) });
+  if (G.busy || !life.pay(c, bet)) { sheet('title'); return; } if (net.st === 'seek') { net.leave(); note('상대 찾기는 그만뒀다'); } start({ life: true, card: c, bet, kind: c.kind, foes: c.foes, map: c.map, edge: life.edge(c) });
 }
 // a bout of his own: anybody he has beaten may stand in for him, and one man after the other may come
 function free(f) { const i = ORDER.indexOf(f.foe), n = ORDER.length - 1, e = k => mix(.80, 1.10, k / n); start({ free: true, kind: f.kind, as: f.as === ME ? undefined : f.as, foes: f.run ? [...ORDER.slice(i), ...ORDER, ...ORDER] : [f.foe], run: f.run, more: f.run ? .012 : 0, map: f.map, edge: f.run ? .86 : e(i), pick: f }); }
@@ -340,26 +340,26 @@ async function begin(key) {
 const settled = async () => { for (let i = 0; i < 400 && (G.busy || G.state === 'load'); i++) await new Promise(r => setTimeout(r, 50)); };
 async function meet(o) {
   await settled(); if (!net.link || net.st !== 'bout') return; if (G.state === 'replay') endrun(); $('pause').classList.remove('show'); const i = net.role === 'guest' ? 1 : 0, N = net.meets = (net.meets || 0) + 1, off = () => N !== net.meets || net.st !== 'bout' || !net.link;
-  const M = G.match = { online: true, kind: o.kind, map: o.map, as: o.men[i], foes: [o.men[1 - i]], edge: 1, k: 0 }; document.body.dataset.kind = kind(); document.body.classList.remove('hush'); G.state = 'load'; sheet(null); snd.start(); waiting(MAPS[M.map].wait, M.map);
+  const M = G.match = { online: true, kind: o.kind, map: o.map, as: o.men[i], foes: [o.men[1 - i]], edge: 1, k: 0, my: net.name(net.mine, o.men[i]), his: net.name(net.yours, o.men[1 - i]) }; document.body.dataset.kind = kind(); document.body.classList.remove('hush'); G.state = 'load'; sheet(null); snd.start(); waiting(MAPS[M.map].wait, M.map);
   try {
-    if (M.map !== G.map) { G.foeKey = M.foes[0]; if (!await enter(M.map, false, true)) throw Error('place'); } if (off()) return; waiting('친구 부르는 중', M.map);
-    G.busy = true; await new Promise(r => setTimeout(r, 120)); await pairUp(M.foes[0]); progress(1); G.busy = false; if (off()) return; $('loadmsg').textContent = '친구를 기다리는 중'; if (!await net.both() || off()) return;
+    if (M.map !== G.map) { G.foeKey = M.foes[0]; if (!await enter(M.map, false, true)) throw Error('place'); } if (off()) return; waiting(`${net.pal} 부르는 중`, M.map);
+    G.busy = true; await new Promise(r => setTimeout(r, 120)); await pairUp(M.foes[0]); progress(1); G.busy = false; if (off()) return; $('loadmsg').textContent = `${net.pal}를 기다리는 중`; if (!await net.both() || off()) return;
     me.raw = foe.raw = 0; G.stats = { me: { n: 0, best: 0, combo: 0, down: 0, ko: 0 }, foe: { n: 0, best: 0, combo: 0, down: 0, ko: 0 } }; G.t0 = G.time; chat.reset(); bell();
   } catch (e) { console.error(e); G.busy = false; net.leave(); await home(); arrived(); hub.tab('net'); note('불러오지 못했다. 다시 해 본다'); }
 }
 // the other end has gone. why: 'bye' he walked away, else the line broke
 async function apart_(why) {
-  if (!online()) return; const was = G.state; net.meets = (net.meets || 0) + 1; await settled(); if (was === 'end' || G.state === 'end') { note(why === 'bye' ? '친구가 나갔다' : '연결이 끊겼다'); return; }
-  document.body.classList.remove('play', 'hush'); pad.enabled = false; G.state = 'gone'; view.mode = 'ko'; snd.under(false); snd.play = false; $('goneword').textContent = why === 'bye' ? '도망갔다' : '끊겼다'; $('gonewhy').textContent = why === 'bye' ? '친구가 판을 두고 나갔다.' : '친구 쪽 연결이 끊어졌다.'; arrived(); sheet('gone');
+  if (!online()) return; const was = G.state; net.meets = (net.meets || 0) + 1; for (let i = 0; i < 400 && G.busy; i++) await new Promise(r => setTimeout(r, 50)); if (/end|over|replay/.test(was) || G.state === 'end') { if (G.state !== 'end') return; if (net.random) retab('나갔다', '상대가 없다'); else note(why === 'bye' ? '친구가 나갔다' : '연결이 끊겼다'); return; }
+  const any = net.random, ran = any && why === 'bye' && was === 'fight'; if (ran) net.mark(true); $('goneback').textContent = any ? '다음 상대 찾기' : '방으로'; $('goneout').hidden = !any;
+  document.body.classList.remove('play', 'hush'); pad.enabled = false; G.state = 'gone'; view.mode = 'ko'; snd.under(false); snd.play = false; $('goneword').textContent = why === 'bye' ? '도망갔다' : '끊겼다'; $('gonewhy').textContent = why === 'bye' ? `${net.pal}가 판을 두고 나갔다.${ran ? ' 이긴 것으로 친다.' : ''}` : `${net.pal} 쪽 연결이 끊어졌다.`; arrived(); sheet('gone');
 }
 let noteT = 0; function note(t) { const e = $('toast'); clearTimeout(noteT); if (!t) { e.classList.remove('show'); return; } e.textContent = t; e.classList.add('show'); noteT = setTimeout(() => e.classList.remove('show'), 4200); }
 // names can hold any letter there is: the whole of the heavy type is only fetched for that
 let whole = null; const fullType = () => whole || (whole = (async () => { const x = new FontFace('Black Han Sans', await file('f_full.woff2'), { weight: '400' }); await x.load(); document.fonts.add(x); })());
-const callme = who => net.name(who, who === net.mine ? G.match.as : G.match.foes[0]);
 
 // to their places. The wounds of the last round come along
 function bell() {
-  const M = G.match; if (kind() !== 'fist') snd.arm(); sheet(null); document.body.classList.remove('hush'); document.body.classList.add('play'); $('myname').textContent = M.online ? callme(net.mine) : M.as ? FOES[M.as].title : '나'; $('foename').textContent = named(G.foeKey).title; $('rule').textContent = M.run ? `${M.k + 1}번째` : M.foes.length > 1 ? `${M.k + 1}번째, 모두 ${M.foes.length}명` : ''; $('dots').textContent = M.card && M.card.trial ? '승급전' : ''; G.slow = 1; G.quick = false; G.still = null; G.lastHit = null;
+  const M = G.match; if (kind() !== 'fist') snd.arm(); sheet(null); document.body.classList.remove('hush'); document.body.classList.add('play'); $('myname').textContent = M.online ? M.my : M.as ? FOES[M.as].title : '나'; $('foename').textContent = named(G.foeKey).title; $('rule').textContent = M.run ? `${M.k + 1}번째` : M.foes.length > 1 ? `${M.k + 1}번째, 모두 ${M.foes.length}명` : ''; $('dots').textContent = M.card && M.card.trial ? '승급전' : ''; G.slow = 1; G.quick = false; G.still = null; G.lastHit = null;
   view.mode = 'fight'; view.first = view.wantFirst ? 1 : 0; view.snap(me, foe); view.low = 0; for (const d of view.drops) d.w = 0; G.endT = 0;
   G.state = 'ready'; G.ready = 0; G.go = 0; pad.drop(); pad.enabled = true; arrived(); say(named(G.foeKey).title); G.callT = G.tipT = 0; view.fade = 1; snd.big(); arena.roar(.7); snd.roar(.5); snd.play = true;
 }
@@ -374,15 +374,36 @@ function finish() {
   }
   if (M.run) { const n = M.k + (G.won ? 1 : 0), k = RUN[kind()], b = store.get(k, 0); if (n > b) store.set(k, n); word = n ? `${n}명` : '죽었다'; line = n ? `${n}명을 보내고 ${F.title} 앞에서 숨지다` : line; rows.push(['가장 많이', `${Math.max(n, b)}명`]); }
   rows.push(...(arms ? [['찌르기', dm.n + '번'], ['베기', dm.cuts + '번'], ['가장 깊이', Math.round(dm.deep) + 'cm'], ['찔리고 베임', df.n + df.cuts + '번']] : [['때린 주먹', s.me.n + '번'], ['맞은 주먹', s.foe.n + '번'], ['넘어뜨림', s.me.down + '번'], ['기절시킴', s.me.ko + '번']]), ['걸린 시간', long], ['최고 시청자', chat.best.toLocaleString('ko-KR') + '명']);
-  $('stats').replaceChildren(...rows.map(([a, b]) => { const li = document.createElement('li'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; li.append(x, y); return li; }));
+  if (M.online && net.random) { net.mark(!!G.won); rows.push(['온라인 전적', `${net.rec.w}승 ${net.rec.l}패`]); }
   if (rows.length > 8) rows.splice(rows.length - 3, 1);      // eight lines is what the sheet has room for
-  const i = ORDER.indexOf(G.foeKey), next = G.won && !M.run && !M.online && i < ORDER.length - 1 ? ORDER[i + 1] : null, go = k => () => { const n = ORDER.length - 1; start({ ...M, foes: k ? [k] : M.foes, edge: k ? mix(.80, 1.10, ORDER.indexOf(k) / n) : M.edge }); }, T = M.life ? [['대진으로', '', () => { hub.tab('card'); home(); }]] : M.online ? [['다시 붙기', net.role === 'host' ? '' : '방장에게 말하기', () => { if (!net.on) { room_(); return; } if (!net.more()) { room_(); note('한 판 더 하자고 말했다'); } }], ['방으로', '', () => room_()]] : [next ? [FOES[next].title, '다음 상대와 붙기', go(next)] : ['다시 붙기', '', go()], ...(next ? [['다시 붙기', FOES[G.foeKey].title, go()]] : []), ['나가기', '', home]];
-  $('endtabs').replaceChildren(...T.map(([t, u, fn]) => { const b = document.createElement('button'), x = document.createElement('b'); x.textContent = t; b.append(x); if (u) { const y = document.createElement('span'); y.textContent = u; b.append(y); } b.addEventListener('click', () => hub.rip(b, fn)); return b; }));
+  $('stats').replaceChildren(...rows.map(([a, b]) => { const li = document.createElement('li'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; li.append(x, y); return li; }));
+  const i = ORDER.indexOf(G.foeKey), next = G.won && !M.run && !M.online && i < ORDER.length - 1 ? ORDER[i + 1] : null, go = k => () => { const n = ORDER.length - 1; start({ ...M, foes: k ? [k] : M.foes, edge: k ? mix(.80, 1.10, ORDER.indexOf(k) / n) : M.edge }); }, T = M.life ? [['대진으로', '', () => { hub.tab('card'); home(); }]] : M.warm ? [['한 번 더', '컴퓨터와', () => warm(M.kind, M.as || ME)], ['나가기', net.st === 'seek' ? '계속 찾는다' : '', home]] : M.online && net.random ? [!net.on ? ['나갔다', '상대가 없다', () => { }] : ['다시 붙기', net.agn && net.agn.you ? '상대는 벌써 눌렀다' : '둘 다 누르면', () => { if (!net.on) { retab('나갔다', '상대가 없다'); return; } net.more(); if (G.state === 'end') retab('기다려', '상대가 누르면'); }], ['다음 상대', '', next], ['나가기', '', () => room_()]] : M.online ? [['다시 붙기', net.role === 'host' ? '' : '방장에게 말하기', () => { if (!net.on) { room_(); return; } if (!net.more()) { room_(); note('한 판 더 하자고 말했다'); } }], ['방으로', '', () => room_()]] : [next ? [FOES[next].title, '다음 상대와 붙기', go(next)] : ['다시 붙기', '', go()], ...(next ? [['다시 붙기', FOES[G.foeKey].title, go()]] : []), ['나가기', '', home]];
+  $('endtabs').replaceChildren(...T.map(([t, u, fn]) => { const b = document.createElement('button'), x = document.createElement('b'); x.textContent = t; b.append(x); if (u) { const y = document.createElement('span'); y.textContent = u; b.append(y); } if (M.online && /다시|나갔/.test(t)) { b.dataset.re = '1'; b.disabled = net.random && !net.on; } b.addEventListener('click', () => { if (b.dataset.re && net.random) { snd.start(); snd.tick(); buzz(12); fn(); } else hub.rip(b, fn); }); return b; }));
   sheet('end'); hub.paint(G.map); const box = $('end').querySelector('.open'), px = Math.round(box.offsetWidth * Math.min(2, devicePixelRatio || 1)), pic = $('endpic'); const c = verdict({ word, line, map: G.map, frame: G.still }, px, innerWidth > innerHeight && innerHeight < 620 ? Math.round(px * pic.offsetHeight / (pic.offsetWidth || 1)) : 0); pic.replaceChildren(c); box.classList.remove('come'); void box.offsetWidth; box.classList.add('come'); snd.page(); $('endline').textContent = `${word}. ${line}`; $('endtabs').firstElementChild.focus({ preventScroll: true });
 }
 async function home() { G.match = null; document.body.dataset.kind = kind(); await pairUp(FOES[G.foeKey] ? G.foeKey : ORDER[0]); title(); }
 // back to the paper both of them look at
-async function room_() { net.back(); hub.at = 'net'; await home(); hub.tab('net'); }
+async function room_() { if (net.random) net.leave(); else net.back(); hub.at = 'net'; await home(); hub.tab('net'); }
+
+// ---- whoever is there. While he is looked for one may warm up on the machine; when he is at the door everything else stands still
+let door = null;
+const clockword = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+function seeking(on, n = 0, bad = '') { document.body.classList.toggle('seeking', !!on); if (on) $('seek').textContent = bad ? '다시 연결 중' : `찾는 중 ${clockword(n)}`; }
+async function next() { net.leave(); hub.at = 'net'; await home(); hub.tab('net'); net.seek(); }
+function warm(k, man) { const L = ORDER.slice(0, 9).filter(q => q !== man && !(G.match && G.match.foes[0] === q)); start({ free: true, warm: true, kind: k, as: man === ME ? undefined : man, foes: [L[Math.floor(Math.random() * L.length)]], map: G.map, edge: .9 }); }
+// the tab for one more, once it has been pressed or there is nobody left to press it for
+function retab(t, u) { const b = $('endtabs').querySelector('[data-re]'); if (!b) return; b.disabled = true; b.querySelector('b').textContent = t; const q = b.querySelector('span'); if (q) q.textContent = u; }
+// he wants another one: it is written on the tab where one says yes to it
+function wants() { const b = $('endtabs').querySelector('[data-re] span'); if (G.state === 'end' && b && !b.parentNode.disabled) { b.textContent = '상대는 벌써 눌렀다'; snd.tick(); buzz(12); } return true; }
+async function found(o, why) {
+  const s = $('found'), yes = $('foundyes'), no = $('foundno'); if (door) clearInterval(door.t);
+  if (!o) { if (!door) return; const W = door; door = null; s.classList.remove('show'); if (why) note(why); if (W.held && G.state === 'pause') pause(); return; }
+  const W = door = { end: performance.now() + o.secs * 1000 }; await settled(); if (door !== W) return; if (G.state === 'replay') endrun(); if (/fight|ready/.test(G.state)) { pause(true); $('pause').classList.remove('show'); W.held = true; } for (const k of ['stranger', 'dial']) $(k).classList.remove('show');
+  $('foundwho').textContent = o.name; $('foundpic').src = at(`cut_${o.man}.webp`); no.style.visibility = ''; const t0 = performance.now(), word = () => { const n = Math.max(0, Math.ceil((W.end - performance.now()) / 1000)); const r = net.link && net.link.rtt; $('foundping').textContent = r ? `핑 ${Math.max(1, Math.round(r))}${r > 260 ? ', 느린 연결이다' : ''}` : ''; yes.textContent = W.said ? '상대가 누르기를 기다린다' : `붙는다 ${n}`; if (n <= 0 && !W.said) { o.no(); note('대답이 없어서 그만 찾았다'); } };
+  // a thumb that was fighting a moment ago has not said yes to anything
+  yes.disabled = false; yes.onclick = () => { if (W.said || performance.now() - t0 < 450) return; W.said = true; snd.start(); snd.rip(); buzz(18); yes.disabled = true; no.style.visibility = 'hidden'; word(); o.yes(); }; no.onclick = () => { if (performance.now() - t0 < 450) return; snd.tick(); o.no(); }; W.t = setInterval(word, 250); word(); s.classList.add('show'); hub.paint(G.map); snd.start(); snd.gong(); buzz(120); if (!W.held) yes.focus({ preventScroll: true });
+  if (document.hidden) { const t = document.title; document.title = '상대가 잡혔다'; document.addEventListener('visibilitychange', () => { document.title = t; }, { once: true }); }
+}
 
 // ---- the last blow once more, from the side
 const still = () => { const c = document.createElement('canvas'), v = $('view'), k = Math.min(1, 760 / v.width); c.width = Math.round(v.width * k); c.height = Math.round(v.height * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.dim = clamp(view.fade, .25, 1); G.still = c; };
@@ -399,13 +420,13 @@ function rerunStep(real) {
 function endrun() { if (G.state !== 'replay') return; tape.back([me, foe]); $('again').classList.remove('on'); if (!G.still) still(); view.mode = 'ko'; finish(); }
 
 function pause(force) {
-  if (online()) { if (force || !/ready|fight/.test(G.state)) return; const open = $('pause').classList.contains('show'); sheet(open ? null : 'pause'); $('pausenote').hidden = false; document.body.classList.toggle('play', open); pad.drop(); try { document.exitPointerLock && document.exitPointerLock(); } catch { } return; } $('pausenote').hidden = true;  if (G.state === 'fight' || G.state === 'ready') { G.was = G.state; G.state = 'pause'; pad.drop(); sheet('pause'); document.body.classList.remove('play'); try { document.exitPointerLock && document.exitPointerLock(); } catch { } } else if (G.state === 'pause' && !force) { G.state = G.was; sheet(null); document.body.classList.add('play'); G.last = performance.now(); } }
+  if (online()) { if (force || !/ready|fight/.test(G.state)) return; const open = $('pause').classList.contains('show'); sheet(open ? null : 'pause'); $('pausenote').hidden = false; $('pausenote').textContent = `${net.pal}는 멈추지 않는다.${net.random ? ' 나가면 진 것으로 친다.' : ''}`; document.body.classList.toggle('play', open); pad.drop(); try { document.exitPointerLock && document.exitPointerLock(); } catch { } return; } $('pausenote').hidden = true;  if (G.state === 'fight' || G.state === 'ready') { G.was = G.state; G.state = 'pause'; pad.drop(); sheet('pause'); document.body.classList.remove('play'); try { document.exitPointerLock && document.exitPointerLock(); } catch { } } else if (G.state === 'pause' && !force) { G.state = G.was; sheet(null); document.body.classList.add('play'); G.last = performance.now(); } }
 
 function buttons() {
   const on = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); snd.start(); snd.tick(); fn(e); });
   on('helpback', () => sheet(G.state === 'pause' ? 'pause' : 'title')); on('eye', flip); on('hold', () => pause()); on('resume', () => pause()); on('how2', () => sheet('help')); on('skip', endrun);
-  on('goneback', () => room_());
-  on('quit', async () => { if (online()) { net.leave(); net.meets++; G.state = 'load'; sheet(null); await room_(); return; }  const M = G.match; if (M && M.life && !M.done) life.settle(M.card, M.bet, false, left(me), M.foes.slice(0, M.k)); await home(); });
+  on('goneback', () => net.random ? next() : room_()); on('goneout', () => room_());
+  on('quit', async () => { if (online()) { if (net.random && G.state === 'fight') net.mark(false); net.leave(); net.meets++; G.state = 'load'; sheet(null); await room_(); return; }  const M = G.match; if (M && M.life && !M.done) life.settle(M.card, M.bet, false, left(me), M.foes.slice(0, M.k)); await home(); });
   // his own body turns with the finger
   const t = $('turn'); let x = null; t.addEventListener('pointerdown', e => { x = e.clientX; try { t.setPointerCapture(e.pointerId); } catch { } }); t.addEventListener('pointermove', e => { if (x === null) return; view.turn = (view.turn || 0) - (e.clientX - x) * .011; view.spin = 0; x = e.clientX; }); for (const k of ['pointerup', 'pointercancel']) t.addEventListener(k, () => { x = null; });
   snd.loud(CONF.vol); pad.sense = CONF.sense; view.calm = CONF.shake;
@@ -557,4 +578,4 @@ function show(real, n, h, dt) {
 
 boot().catch(e => { console.error(e); $('loadmsg').textContent = '불러오지 못했다. 새로고침하면 다시 해 본다'; });
 // hooks for checking the game from outside
-window.yacha = { G, MAPS, start, get net() { return net; }, meet, get life() { return life; }, get hub() { return hub; }, get brawl() { return brawl; }, get DB() { return DB; }, get R() { return R; }, get me() { return me; }, get foe() { return foe; }, get view() { return view; }, get arena() { return arena; }, get fx() { return fx; }, get brain() { return brain; }, get steel() { return steel; }, get pad() { return pad; }, tape, CONF, set, page, finish, free, enter, begin, frame, pause, flip, title, blow, rouse };
+window.yacha = { G, MAPS, start, found, get net() { return net; }, meet, get life() { return life; }, get hub() { return hub; }, get brawl() { return brawl; }, get DB() { return DB; }, get R() { return R; }, get me() { return me; }, get foe() { return foe; }, get view() { return view; }, get arena() { return arena; }, get fx() { return fx; }, get brain() { return brain; }, get steel() { return steel; }, get pad() { return pad; }, tape, CONF, set, page, finish, free, enter, begin, frame, pause, flip, title, blow, rouse };
