@@ -6,7 +6,7 @@ export const room = () => { const m = /[#&?]room=(\d{5})/.exec(location.hash + l
 export const address = code => `${location.origin}${location.pathname}#room=${code}`;
 
 let lib = null;
-const fetchLib = () => lib || (lib = new Promise((ok, no) => { if (window.Peer) { ok(window.Peer); return; } const s = document.createElement('script'); s.src = new URL('./lib/peerjs.min.js', import.meta.url).href; s.onload = () => window.Peer ? ok(window.Peer) : no(Error('peerjs')); s.onerror = () => { lib = null; no(Error('peerjs')); }; document.head.append(s); }));
+const fetchLib = () => lib || (lib = new Promise((ok, no) => { if (window.Peer) { ok(window.Peer); return; } const s = document.createElement('script'); s.src = new URL('./lib/peerjs.min.js' + (window.MARKS && window.MARKS.peerjs ? '?v=' + window.MARKS.peerjs : ''), import.meta.url).href; s.onload = () => window.Peer ? ok(window.Peer) : no(Error('peerjs')); s.onerror = () => { lib = null; no(Error('peerjs')); }; document.head.append(s); }));
 // for trying it at home: ?sig=port uses an introduction server on this machine
 const opts = () => { const m = /[?&]sig=(\d+)/.exec(location.search), relay = /[?&]relay=1/.test(location.search); const o = { debug: 0 }; if (m && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) Object.assign(o, { host: location.hostname, port: +m[1], path: '/', secure: false }); if (relay) o.config = { iceServers: [{ urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], iceTransportPolicy: 'relay' }; return o; };
 

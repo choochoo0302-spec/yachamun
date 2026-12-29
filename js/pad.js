@@ -25,7 +25,7 @@ export class Pad {
 
   bind() {
     const $ = id => document.getElementById(id), stick = $('stick'), knob = $('knob'), zone = $('zoneL');
-    document.body.classList.toggle('touch', this.touch);
+    document.body.classList.toggle('touch', this.touch); $('pad').addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });      // a thumb near the edge must not turn the page back
     const cap = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { } };
     // --- walking: anywhere on the left half
     zone.addEventListener('pointerdown', e => {

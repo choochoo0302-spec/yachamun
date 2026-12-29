@@ -95,7 +95,8 @@ async function boot() {
   life = new Career(store, ORDER, Object.keys(MAPS)); dollA = new Doll($('dollA')); dollB = new Doll($('dollB'));
   hub = new Hub(life, { order: ORDER, me: ME, maps: MAPS, conf: CONF, now: () => G.map, foe: k => FOES[k], img: cut, tick: () => { snd.start(); snd.tick(); }, rip: () => { snd.start(); snd.rip(); buzz(18); }, page: () => { snd.start(); snd.page(); }, sheet, sign, free, tab: page, net: () => net && net.draw(), beaten: k => store.get(WON[k] || 'won', []), set, body: () => { if (me && mine() === ME) { me.act.U.bulk.value.set(...life.bulk); } }, help: () => sheet('help') });
   net = new Net({ hub, order: ORDER, me: ME, maps: MAPS, foe: k => FOES[k], now: () => G.map, saved: CONF.net, keep: v => { CONF.net = v; store.set('conf', CONF); }, meet, lost: apart_, quiet: b => note(b ? `${net.pal} 쪽 연결이 흔들린다` : ''), away: b => note(b ? `${net.pal}가 잠깐 자리를 비웠다` : ''), seeking, found, warm, wants, told: v => v ? store.set('stranger', 1) : store.get('stranger', 0), power: () => tier + (navigator.hardwareConcurrency >= 8 ? .5 : 0), tick: () => { snd.start(); snd.tick(); }, note, letters: fullType }); net.bind();
-  buttons(); layout(); addEventListener('resize', layout);
+  buttons(); layout(); addEventListener('resize', layout); { const again = () => { for (const t of [60, 400, 1500]) setTimeout(() => { if (innerWidth !== G.lw || innerHeight !== G.lh) layout(); }, t); }; again(); addEventListener('orientationchange', again); addEventListener('pageshow', again); }      // an iPhone tells the size of the glass a moment too late
+  for (const e of ['touchend', 'click']) addEventListener(e, () => { if (snd.ready) snd.start(); }, { passive: true });      // and lets sound go on only from there, once a call has cut it off
   await type; await enter(MAPS[store.get('map', 'garage')] ? store.get('map', 'garage') : 'garage', true);
   if (room() && able) { hub.tab('net'); net.enter(room()); } else if (match() && able) { hub.tab('net'); net.ask(); }
   document.addEventListener('visibilitychange', () => { if (online()) { if (net.link) net.link.say({ k: 'away', on: document.hidden }); return; } if (document.hidden && G.state === 'fight') pause(true); });
@@ -149,7 +150,7 @@ const withh = t => t + ((t.charCodeAt(t.length - 1) - 44032) % 28 ? '과' : '와
 const live = () => G.state === 'fight' && me && me.up, floor = () => G.state === 'fight' && me && me.ground && me.state === 'down';
 
 function layout() {
-  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, tier > 1 ? 1.75 : 1.6), cap = Math.sqrt((tier > 1 ? 2.3e6 : 1.15e6) / (w * h * d * d));
+  const w = G.lw = innerWidth, h = G.lh = innerHeight, d = Math.min(devicePixelRatio || 1, tier > 1 ? 1.75 : 1.6), cap = Math.sqrt((tier > 1 ? 2.3e6 : 1.15e6) / (w * h * d * d));
   view.size(w, h, d * Math.min(1, cap) * (CONF.pix === 'high' ? 1.25 : 1)); document.body.classList.toggle('tall', h > w); if (hub && G.state === 'title') { clearTimeout(G.lay); G.lay = setTimeout(() => { if (G.state === 'title') { hub.kept.clear(); hub.draw(); } }, 180); }
 }
 
