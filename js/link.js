@@ -26,7 +26,7 @@ export class Link {
     this.p.on('connection', c => { if (this.live || this.c && this.c.open) { c.on('open', () => { c.send({ k: 'full' }); setTimeout(() => c.close(), 400); }); return; } this.tie(c); });
   }
   async join(code) {
-    this.code = code; this.p = await this.peer(); if (this.gone) { this.p.destroy(); return; }
+    this.code = code; if (!this.p || this.p.destroyed || this.p.disconnected) this.p = await this.peer(); if (this.gone) { this.p.destroy(); return; }
     await new Promise((ok, no) => { const T = setTimeout(() => no(Error('no-answer')), 20000); this.failed = t => { clearTimeout(T); no(Error(t)); }; const c = this.p.connect(PRE + code, { reliable: true, serialization: 'json', metadata: { v: 1 } }); this.tie(c, () => { clearTimeout(T); this.failed = null; ok(); }); });
   }
   tie(c, done) {
@@ -34,12 +34,16 @@ export class Link {
     c.on('open', () => {
       // a second lane for what is only worth something if it comes at once
       try { const f = this.f = c.peerConnection.createDataChannel('fast', { negotiated: true, id: 211, ordered: false, maxRetransmits: 0 }); f.binaryType = 'arraybuffer'; f.onmessage = e => { this.heard = performance.now(); this.on.fast(e.data); }; } catch (e) { console.warn('fast lane', e); }
-      this.live = true; this.heard = performance.now(); this.beat = setInterval(() => this.pulse(), 1000); done && done(); this.on.open();
+      this.live = true; this.heard = performance.now(); this.beat = setInterval(() => this.pulse(), 1000); setTimeout(() => this.way(), 1500); done && done(); this.on.open();
     });
     c.on('data', o => { this.heard = performance.now(); if (!o || typeof o !== 'object') return; if (o.k === '~') { this.say({ k: '=', t: o.t }); return; } if (o.k === '=') { const r = performance.now() - o.t; this.rtt = this.rtt ? this.rtt + (r - this.rtt) * .3 : r; return; } this.on.say(o); });
     const over = why => { if (this.c !== c) return; const was = this.live; this.untie(); if (was) this.on.lost(why); }; c.on('close', () => over('left')); c.on('error', () => over('broken'));
     const watch = () => { const s = c.peerConnection && c.peerConnection.iceConnectionState; if (s === 'failed') over('broken'); }; setTimeout(() => { if (c.peerConnection) c.peerConnection.addEventListener('iceconnectionstatechange', watch); }, 0);
   }
+  // back from another app: a phone cuts the line to the introduction server without a word, so the room is put up again under the same number
+  wake() { const p = this.p; if (!p || p.destroyed || this.gone || this.live) return; try { if (!p.disconnected) p.disconnect(); setTimeout(() => { if (!p.destroyed && p.disconnected && !this.gone) p.reconnect(); }, 60); } catch (e) { console.warn('wake', e); } }
+  // is it going round by a relay? Then it is somebody else's line, and half as many pictures will do
+  async way() { try { const pc = this.c && this.c.peerConnection; if (!pc) return; const S = await pc.getStats(), by = new Map(); let pair = null; S.forEach(r => { by.set(r.id, r); if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = r; }); if (!pair) return; const a = by.get(pair.localCandidateId), b = by.get(pair.remoteCandidateId); this.relay = [a, b].some(c => c && c.candidateType === 'relay'); } catch { } }
   untie() { clearInterval(this.beat); this.live = false; this.hush = false; if (this.f) try { this.f.close(); } catch { } this.f = null; this.c = null; }
   pulse() { if (!this.live) return; this.say({ k: '~', t: performance.now() }); const q = performance.now() - this.heard, h = q > 3500; if (h !== !!this.hush) { this.hush = h; this.on.quiet(h); } if (q > 25000) { const c = this.c; this.untie(); try { c.close(); } catch { } this.on.lost('silent'); } }
   say(o) { if (this.c && this.c.open) try { this.c.send(o); } catch (e) { console.warn('say', e); } }

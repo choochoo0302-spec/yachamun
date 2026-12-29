@@ -20,18 +20,23 @@ export class Net {
   keep() { this.h.keep({ nick: this.mine.nick, man: this.mine.man, kind: this.cfg.kind, map: this.cfg.map }); }
   get on() { return this.st === 'in' || this.st === 'bout'; }
   name(who, k) { return who && who.nick || (k === this.h.me ? who === this.mine ? '나' : '친구' : this.h.foe(k).title); }
-  to(st, say = '') { this.st = st; this.say = say; this.draw(); }
+  to(st, say = '') { this.st = st; this.say = say; this.lamp(st === 'open' || st === 'in' || st === 'bout' || st === 'joining'); this.draw(); }
+  // while somebody is awaited the screen stays on
+  async lamp(on) { try { if (on && !this.lit && navigator.wakeLock && !document.hidden) { this.lit = true; this.wl = await navigator.wakeLock.request('screen'); this.wl.addEventListener('release', () => { this.lit = false; }); if (!this.want_) this.wl.release(); } this.want_ = on; if (!on && this.wl) { this.wl.release(); this.wl = null; } } catch { this.lit = false; } }
 
   // ---- the room
   wire() {
     const L = this.link = new Link({
-      code: c => { if (this.link !== L) return; this.code = c; this.to('open'); }, open: () => { this.yours = null; L.say({ k: 'hi', v: WIRE, ...this.mine }); if (this.role === 'host') L.say({ k: 'cfg', ...this.cfg }); }, say: o => { if (this.link === L) this.hear(o); }, quiet: b => this.h.quiet(b),
+      code: c => { if (this.link !== L) return; this.code = c; this.to('open'); }, open: () => { this.yours = null; L.say({ k: 'hi', v: WIRE, ...this.mine }); if (this.role === 'host') L.say({ k: 'cfg', ...this.cfg }); }, say: o => { if (this.link === L) this.hear(o); }, quiet: b => { if (b && this.far) this.far.rest(); this.h.quiet(b); },
       fast: b => { const t = new Uint8Array(b)[0]; if (t === 1 && this.play) this.play.take(b, performance.now()); else if (t === 2 && this.far) this.far.take(b); },
       lost: why => { if (this.link !== L) return; const was = this.st; this.yours = null; this.stop(); if (this.role === 'host') { this.to('open', '친구가 나갔다. 방은 그대로 있다'); } else { this.drop(); this.to('off', '연결이 끊겼다'); } if (was === 'bout') this.h.lost(why); },
     }); return L;
   }
   async make() { this.role = 'host'; const L = this.wire(); this.to('making', '방을 만드는 중'); try { await L.host(); } catch (e) { if (this.link !== L) return; this.drop(); this.to('off', WHY[e.message] || WHY.network); } }
-  async enter(code) { if (this.link) this.drop(); this.role = 'guest'; this.code = code; const L = this.wire(); this.to('joining', `${code}번 방에 들어가는 중`); try { await L.join(code); } catch (e) { if (this.link !== L) return; this.drop(); this.to('off', WHY[e.message] || WHY['no-answer']); } }
+  async enter(code) { if (this.link) this.drop(); this.role = 'guest'; this.code = code; const L = this.wire(); this.to('joining', `${code}번 방에 들어가는 중`); const t0 = Date.now();
+    // whoever sent the link is often still in the app he sent it with, and his room is asleep: knock again until he is back
+    for (;;) { try { await L.join(code); return; } catch (e) { if (this.link !== L) return; if ((e.message === 'peer-unavailable' || e.message === 'no-answer') && Date.now() - t0 < 120000) { this.to('joining', `${code}번 방이 아직 안 보인다. 방장이 게임 화면에 있어야 한다`); await new Promise(r => setTimeout(r, 2500)); if (this.link !== L) return; continue; } this.drop(); this.to('off', WHY[e.message] || WHY['no-answer']); return; } }
+  }
   drop() { const L = this.link; this.link = null; this.stop(); this.yours = null; if (L) L.close(); if (room()) history.replaceState(null, '', location.pathname + location.search); }
   leave() { if (this.link) this.link.say({ k: 'bye' }); const L = this.link; this.link = null; this.stop(); this.yours = null; if (L) setTimeout(() => L.close(), 120); if (room()) history.replaceState(null, '', location.pathname + location.search); this.to('off'); }
 
@@ -62,10 +67,10 @@ export class Net {
   stop() { if (this.ring) { const r = this.ring; this.ring = null; r(false); } this.play = this.far = this.near = null; }
   back() { if (this.st === 'bout') { this.stop(); this.to(this.yours ? 'in' : this.role === 'host' && this.link ? 'open' : 'off', this.say); } }
 
-  // the one who works it out: what happened, and thirty times a second how the two of them stand
+  // the one who works it out: what happened, and some sixty times a second how the two of them stand
   cast(k, a) { if (this.ev) this.ev.push([k, ...a]); }
   tick(now, men) {
-    if (!this.link) return; if (this.ev.length) { this.link.say({ k: 'e', t: Math.round(now), L: this.ev }); this.ev = []; } if (now - this.sent > 31) { this.sent = now - Math.min(8, now - this.sent - 31); this.link.dash(pack(men, now, this.n++)); }
+    if (!this.link) return; if (this.ev.length) { this.link.say({ k: 'e', t: Math.round(now), L: this.ev }); this.ev = []; } const gap = this.link.relay || this.link.rtt > 260 ? 31 : 15; if (now - this.sent > gap) { this.sent = now - Math.min(8, now - this.sent - gap); this.link.dash(pack(men, now, this.n++)); }
     // his own thumbs wait a little as well, or he would always be first
     this.near.hold = Math.round(clamp((this.link.rtt + 90) * .38 / 16.7, 1, 6));
   }
@@ -81,7 +86,7 @@ export class Net {
   dial() { const s = $('dial'), i = $('dialno'); s.classList.add('show'); i.value = ''; i.focus(); }
   draw() {
     const T = $('tab-net'); if (!T || T.hidden) return; const h = this.h, st = this.st, S = $('netsay');
-    if (!able) { $('nmine').replaceChildren(); $('npicks').hidden = true; S.replaceChildren(document.createTextNode('친구랑 붙기는 이 주소에서 된다. '), Object.assign(el('a', '', HOME.replace(/^https:\/\//, '').replace(/\/$/, '')), { href: HOME, target: '_blank', rel: 'noopener' })); T.classList.add('mute'); return; }
+    if (!able) { $('nmine').replaceChildren(); S.replaceChildren(document.createTextNode('친구랑 붙기는 이 주소에서 된다. '), Object.assign(el('a', '', HOME.replace(/^https:\/\//, '').replace(/\/$/, '')), { href: HOME, target: '_blank', rel: 'noopener' })); T.classList.add('mute'); return; }
     if (!this.type) { this.type = true; h.letters().then(() => { this.h.hub.kept.clear(); this.draw(); }).catch(() => { }); }
     const box = $('nmine'), px = Math.round((box.offsetWidth || 240) * Math.min(2, devicePixelRatio || 1)), tabs = el('div', 'tabs'), tab = (t, u, fn, off) => { const b = el('button'); b.append(el('b', '', t)); if (u) b.append(el('span', '', u)); b.disabled = !!off; b.addEventListener('click', () => { h.tick(); fn(b); }); tabs.append(b); return b; };
     const both = st === 'in' && this.yours, host = this.role === 'host', men = both ? host ? [this.mine, this.yours] : [this.yours, this.mine] : [this.mine], M = h.maps[this.cfg.map];
@@ -89,7 +94,7 @@ export class Net {
     else if (st === 'open') { tab('부르기', '링크 보내기', () => this.share()); tab('방 닫기', '', () => this.leave()); }
     else { const busy = st === 'making' || st === 'joining'; if (busy) { tab(st === 'making' ? '만드는 중' : '가는 중', '', () => { }, true); tab('그만', '', () => this.leave()); } else { tab('방 만들기', '', () => this.make()); tab('들어가기', '방 번호로', () => this.dial()); } }
     const key = `net/${st === 'bout' ? 'in' : st}/${this.code || ''}/${men.map(m => m.man + '.' + m.nick).join('/')}/${this.cfg.kind}/${px}|${this.cfg.map}`; box.replaceChildren(); h.hub.put(box, key, px, () => h.hub.bill({ id: `n${men[0].man}${this.cfg.map}`, foes: men.map(m => m.man), foe: men[men.length - 1].man, map: this.cfg.map, kind: this.cfg.kind, prize: 0, fee: 0 }, px, both ? { names: men.map(m => this.name(m, m.man)), vs: true, torn: 6 } : { names: men.map(m => this.name(m, m.man)), room: st === 'open' ? this.code : '', torn: 6 }), true); box.append(tabs); h.hub.paint(this.cfg.map);
-    S.textContent = this.say || (st === 'open' ? '친구가 들어오기를 기다린다' : both ? host ? '친구가 왔다. 고르고 붙는다' : '싸울 곳과 무기는 방장이 고른다' : st === 'off' ? '방을 만들고 링크를 보내면 친구가 들어온다' : '');
+    S.textContent = this.say || (st === 'open' ? '링크를 보내고 이 화면으로 돌아와 기다린다' : both ? host ? '친구가 왔다. 고르고 붙는다' : '싸울 곳과 무기는 방장이 고른다' : st === 'off' ? '방을 만들고 링크를 보내면 친구가 들어온다' : '');
     const F = $('nmen'), x = F.scrollLeft, first = !F.children.length; F.replaceChildren(...[h.me, ...h.order].map(k => { const q = el('button'), i = new Image(120, 150); i.loading = 'lazy'; i.src = at(`cut_${k}.webp`); i.alt = ''; q.append(i); q.setAttribute('aria-pressed', String(k === this.mine.man)); q.setAttribute('aria-label', k === h.me ? '나' : h.foe(k).title); q.addEventListener('click', () => { h.tick(); this.mine.man = k; this.keep(); if (this.link) this.link.say({ k: 'man', ...this.mine }); this.draw(); }); return q; })); F.scrollLeft = x; if (first) { const p = F.querySelector('[aria-pressed=true]'); if (p) middle(F, p); }
     const lock = this.role === 'guest' && st !== 'off', P = $('nmaps'), y = P.scrollLeft, new_ = !P.children.length; P.replaceChildren(...Object.keys(h.maps).map(k => { const q = el('button'), i = new Image(160, 100); i.loading = 'lazy'; i.src = at(`place_${k}.webp`); i.alt = ''; q.append(i, el('span', '', h.maps[k].name)); q.setAttribute('aria-pressed', String(k === this.cfg.map)); q.disabled = lock; q.addEventListener('click', () => { h.tick(); this.cfg.map = k; this.set(); }); return q; })); P.scrollLeft = y; if (new_ || lock) { const p = P.querySelector('[aria-pressed=true]'); if (p) middle(P, p); }
     const p = el('div', 'pick'); p.setAttribute('role', 'group'); p.setAttribute('aria-label', '무기'); p.append(...WAYS.map(([k, t]) => { const q = el('button', '', t); q.setAttribute('aria-pressed', String(k === this.cfg.kind)); q.disabled = lock; q.addEventListener('click', () => { h.tick(); this.cfg.kind = k; this.set(); }); return q; })); $('nkind').replaceChildren(p);
@@ -100,7 +105,7 @@ export class Net {
   bind() {
     const n = $('nick'); n.addEventListener('change', () => { this.mine.nick = n.value.trim().slice(0, 8); n.value = this.mine.nick; this.keep(); if (this.link) this.link.say({ k: 'man', ...this.mine }); this.draw(); }); n.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') n.blur(); });
     const s = $('dial'), i = $('dialno'), shut = () => s.classList.remove('show'), try_ = () => { const c = i.value.replace(/\D/g, ''); if (c.length !== 5) { i.focus(); return; } this.h.tick(); shut(); i.blur(); this.enter(c); }; i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') try_(); if (e.key === 'Escape') shut(); }); $('dialgo').addEventListener('click', try_); $('dialno_').addEventListener('click', shut);
-    addEventListener('hashchange', () => { const c = room(); if (c && c !== this.code) { this.h.hub.tab('net'); this.enter(c); } }); addEventListener('pagehide', () => { if (this.link) this.link.say({ k: 'bye' }); });
+    addEventListener('hashchange', () => { const c = room(); if (c && c !== this.code) { this.h.hub.tab('net'); this.enter(c); } }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.hid = Date.now(); return; } if (this.st === 'open' && this.link && Date.now() - (this.hid || 0) > 3000) this.link.wake(); if (this.st !== 'off') this.lamp(true); }); addEventListener('pagehide', () => { if (this.link) this.link.say({ k: 'bye' }); });
   }
 }
 export { room };

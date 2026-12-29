@@ -521,7 +521,7 @@ function loop(now) {
 // on the guest's side: the two men stand where the host says, and what happened to them is seen and heard here as if it had happened here
 function onlook(real) {
   G.time += real; G.stop = G.drag = 0; const now = performance.now(), men = [foe, me]; net.acc = Math.min(.1, net.acc + real); while (net.acc >= 1 / 60) { net.acc -= 1 / 60; if (G.state === 'fight') { fistlook(); net.pour(thumbs(pad, 1 / 60, camYaw(), net.cnt)); } } net.flush();
-  if (net.play) { net.play.show(now, real, men); for (const e of net.play.due()) heard(e, men); } for (const f of men) f.comboT = Math.max(0, f.comboT - real); grabKey(me.hold_, me.wish_);
+  if (net.play) { net.play.show(now, real, men); for (const e of net.play.due()) try { heard(e, men); } catch (x) { console.warn('heard', e && e[0], x); } } for (const f of men) f.comboT = Math.max(0, f.comboT - real); grabKey(me.hold_, me.wish_);
   const n = Math.max(1, Math.round(real * 60)); for (const f of men) f.smear.push(f, real); if (arena.props) for (let i = 0; i < Math.min(3, n); i++) arena.props.step(1 / 60, [me, foe]); rules(real); show(real, 1, real, real);
 }
 // the first hints still go by what the thumbs do
