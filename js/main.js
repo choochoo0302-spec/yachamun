@@ -30,6 +30,8 @@ import { Steel } from './steel.js';
 import { GearLook } from './gearlook.js';
 import { Career, RANKS, won as cash } from './career.js';
 import { Hub, Doll, moves } from './hub.js';
+import { Net, able, room } from './net.js';
+import { thumbs } from './wire.js';
 import { roll, verdict } from './paper.js';
 import { Tape, pace } from './replay.js';
 import { at, file, load } from './unpack.js';
@@ -62,7 +64,10 @@ let life, hub, dollA, dollB;
 // what can be set by hand
 const CONF = { vol: .9, buzz: true, first: false, sense: 1, shake: 1, gore: 1, pix: 'auto', replay: true, free: {}, ...store.get('conf', {}) };
 const tape = new Tape();
-let R, scene, view, arena, fx, snd, pad, T, clips, world, me, foe, brain, myBrain, steel, brawl;
+let R, scene, view, arena, fx, snd, pad, T, clips, world, me, foe, brain, myBrain, steel, brawl, net;
+// a bout with a friend on another device. One of the two devices works it out (the host), the other one shows what it is told (the guest)
+const online = () => !!(G.match && G.match.online), guest = () => online() && net.role === 'guest', hosting = () => online() && net.role === 'host', pair = () => guest() ? [foe, me] : [me, foe], ix = f => f === pair()[0] ? 0 : 1, r3 = v => Math.round(v * 1000) / 1000, r3s = L => L ? L.map(r3) : null;
+const cast = (k, ...a) => { if (hosting()) net.cast(k, a); };
 // what they fight with: 'fist', 'knuckle' or 'dagger'
 const kind = () => G.match ? G.match.kind : 'fist', bladed = () => kind() === 'dagger', WON = { fist: 'won', knuckle: 'wonKnuckle', dagger: 'wonDagger' }, RUN = { fist: 'run', knuckle: 'runKnuckle', dagger: 'runDagger' }, mine = () => G.match && G.match.as || ME;      // whom he goes in as
 const buzz = n => { if (coarse && CONF.buzz && navigator.vibrate) try { navigator.vibrate(Math.round(n)); } catch { } };
@@ -84,14 +89,16 @@ async function boot() {
   scene = new THREE.Scene(); view = new View(R, scene, tier); snd = new Sound(); chat = new Chat($('chat'), $('watch'), $('clock'));
   pad = new Pad($('view'), {
     tap: () => snd.start(),
-    kick: () => { if (floor()) me.ground.ask.kick = 1; else if (live() && me.kickOut()) coach('kick'); }, grab: () => { if (floor()) { me.ground.ask.grab = 1; return; } if (!live() || !me.hands) return; const H = me.hands; if (me.near_ && !H.fetch) { H.fetch = { t: 0, p: me.held.loose.g }; return; } if (H.grips || H.wish) H.want(false), H.let_(); else H.want(true); }, view: flip, pause: () => pause(), look: (x, y) => { view.yawOff = clamp(view.yawOff - x * .0022, -.7, .7); view.pitchOff = clamp(view.pitchOff + y * .0022, -.4, .4); },
+    kick: () => { if (online()) { net.cnt.kick++; coach('kick'); } else doKick(me); }, grab: () => { if (online()) net.cnt.grab++; else doGrab(me); }, view: flip, pause: () => pause(), look: (x, y) => { view.yawOff = clamp(view.yawOff - x * .0022, -.7, .7); view.pitchOff = clamp(view.pitchOff + y * .0022, -.4, .4); },
   });
   view.wantFirst = CONF.first; label(); document.body.dataset.kind = kind(); moves($('moves'));
   life = new Career(store, ORDER, Object.keys(MAPS)); dollA = new Doll($('dollA')); dollB = new Doll($('dollB'));
-  hub = new Hub(life, { order: ORDER, me: ME, maps: MAPS, conf: CONF, now: () => G.map, foe: k => FOES[k], img: cut, tick: () => { snd.start(); snd.tick(); }, rip: () => { snd.start(); snd.rip(); buzz(18); }, page: () => { snd.start(); snd.page(); }, sheet, sign, free, tab: page, beaten: k => store.get(WON[k] || 'won', []), set, body: () => { if (me && mine() === ME) { me.act.U.bulk.value.set(...life.bulk); } }, help: () => sheet('help') });
+  hub = new Hub(life, { order: ORDER, me: ME, maps: MAPS, conf: CONF, now: () => G.map, foe: k => FOES[k], img: cut, tick: () => { snd.start(); snd.tick(); }, rip: () => { snd.start(); snd.rip(); buzz(18); }, page: () => { snd.start(); snd.page(); }, sheet, sign, free, tab: page, net: () => net && net.draw(), beaten: k => store.get(WON[k] || 'won', []), set, body: () => { if (me && mine() === ME) { me.act.U.bulk.value.set(...life.bulk); } }, help: () => sheet('help') });
+  net = new Net({ hub, order: ORDER, me: ME, maps: MAPS, foe: k => FOES[k], now: () => G.map, saved: CONF.net, keep: v => { CONF.net = v; store.set('conf', CONF); }, meet, lost: apart_, quiet: b => note(b ? '친구 쪽 연결이 흔들린다' : ''), away: b => note(b ? '친구가 잠깐 자리를 비웠다' : ''), tick: () => { snd.start(); snd.tick(); }, note, letters: fullType }); net.bind();
   buttons(); layout(); addEventListener('resize', layout);
   await type; await enter(MAPS[store.get('map', 'garage')] ? store.get('map', 'garage') : 'garage', true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'fight') pause(true); });
+  if (room() && able) { hub.tab('net'); net.enter(room()); }
+  document.addEventListener('visibilitychange', () => { if (online()) { if (net.link) net.link.say({ k: 'away', on: document.hidden }); return; } if (document.hidden && G.state === 'fight') pause(true); });
   // a phone that was busy with something else may have thrown the whole picture away; much of it is drawn only once, so start afresh
   $('view').addEventListener('webglcontextlost', () => { if (G.state === 'fight') pause(true); });
   $('view').addEventListener('webglcontextrestored', () => { const now = Date.now(); if (now - store.get('again', 0) > 15000) { store.set('again', now); location.reload(); } });
@@ -137,7 +144,7 @@ async function page(k) {
 }
 
 // in a life of bouts the dead stay dead: who comes next is his brother
-const named = k => G.match && G.match.life ? life.who(k, FOES[k]) : FOES[k];
+const named = k => online() ? { title: callme(net.yours) } : G.match && G.match.life ? life.who(k, FOES[k]) : FOES[k];
 const withh = t => t + ((t.charCodeAt(t.length - 1) - 44032) % 28 ? '과' : '와');
 const live = () => G.state === 'fight' && me && me.up, floor = () => G.state === 'fight' && me && me.ground && me.state === 'down';
 
@@ -159,12 +166,13 @@ function dispose(f) { if (!f) return; if (f.held) f.held.dispose(); scene.remove
 async function pairUp(key) {
   const my = mine(); await Promise.all([person(key), person(my)]);
   frugal(key);
-  dispose(me); dispose(foe); G.foeKey = key; const F = FOES[key];
+  dispose(me); dispose(foe); G.foeKey = key; const on_ = online(), far_ = guest(), F = FOES[key] || {}, EVEN = { power: 1, speed: 1, tough: 1.1, wind: 1.1 };
   world = new World(); world.radius = PIT; fx.clear(); arena.clean();
-  const mk = (name, id, z, yaw, stat, lead, taste, form) => { const f = new Man({ world, clips, data: name === ME && !id && G.match && G.match.life ? { ...G.data[name].data, mass: G.data[name].data.mass * life.mass } : G.data[name].data, name, id, x: 0, z, yaw, stat, lead, taste, form, fx: hooks }); f.act = new Person(f, G.data[name], T, { ...LOOK[name], few: tier < 2 }); if (name === ME && !id && life) f.act.U.bulk.value.set(...life.bulk); f.act.U.soak.value = arena.soaked || 0; f.act.skin = new Surface(R, G.data[name].data, f.rig, tier > 1 ? 1536 : 768); f.act.skin.much = CONF.gore; f.act.U.blood.value = f.act.skin.rt.texture; f.act.targets = f.rig.caps.filter(c => /chest|belly|head|uarm|farm|thigh/.test(c.part)); f.smear = new Smear(scene, new THREE.Color(...LOOK[name].smear).multiplyScalar(arena.trail[0]), arena.trail[1]); scene.add(f.act.group); f.mo.onStep = (S, t, sp) => { const p = f.mo.feet[S].p, w = f.sole = f.sole || { L: 0, R: 0 }, on = arena.damp(p[0], p[1]);
+  const mk = (name, id, z, yaw, stat, lead, taste, form) => { const f = new Man({ world, clips, data: name === ME && !id && G.match && G.match.life ? { ...G.data[name].data, mass: G.data[name].data.mass * life.mass } : G.data[name].data, name, id, x: 0, z, yaw, stat, lead, taste, form, fx: hooks }); f.act = new Person(f, G.data[name], T, { ...LOOK[name], few: tier < 2, ...(on_ && my === key && id ? { dye: [2.3, .62, .50] } : {}) }); if (name === ME && !id && life && !on_) f.act.U.bulk.value.set(...life.bulk); f.act.U.soak.value = arena.soaked || 0; f.act.skin = new Surface(R, G.data[name].data, f.rig, tier > 1 ? 1536 : 768); f.act.skin.much = CONF.gore; f.act.U.blood.value = f.act.skin.rt.texture; f.act.targets = f.rig.caps.filter(c => /chest|belly|head|uarm|farm|thigh/.test(c.part)); f.smear = new Smear(scene, new THREE.Color(...LOOK[name].smear).multiplyScalar(arena.trail[0]), arena.trail[1]); scene.add(f.act.group); f.mo.onStep = (S, t, sp) => { const p = f.mo.feet[S].p, w = f.sole = f.sole || { L: 0, R: 0 }, on = arena.damp(p[0], p[1]);
+    cast('st', ix(f), S, r3(p[0]), r3(p[1]), r3(f.mo.feet[S].yaw), r3(sp));
     // what he has stood in goes with him, fainter every step
     if (w[S] > .07) { const y = f.mo.feet[S].yaw, s = f.rig.s; arena.print(p[0] + Math.sin(y) * .035 * s, p[1] + Math.cos(y) * .035 * s, Math.atan2(Math.cos(y), Math.sin(y)), Math.min(.62, w[S] * .75), false, s); w[S] *= .74; } if (on > .16) w[S] = Math.max(w[S], Math.min(1, on * 1.1)); if (arena.soft) arena.press(p[0] + Math.sin(f.mo.feet[S].yaw) * .035, p[1] + Math.cos(f.mo.feet[S].yaw) * .035, Math.atan2(Math.cos(f.mo.feet[S].yaw), Math.sin(f.mo.feet[S].yaw)), .75, name === 'yacha' ? 1 : 0, .15 * f.rig.s); if (arena.tread) { const q = arena.tread(p[0], p[1], sat((sp - .2) / 1.6), fx); if (q > .5) w[S] *= .8; } if (f.mo.lame[S] > .25 && G.state === 'fight' && Math.random() < .7) snd.scrape(.30 * f.mo.lame[S]); if (sp > .5) { snd.foot(sat(sp / 2)); if (Math.random() < .5) fx.sand(p[0], p[1], .06 + .08 * sat(sp - .8)); } }; return f; };
-  const z0 = bladed() ? 1.15 : .85, form = [18, 3]; tape.clear(); me = mk(my, 0, -z0, 0, G.match && G.match.life ? life.stat() : my === ME ? { wind: 1.1, tough: 1.12 } : { ...FOES[my].stat, wind: Math.max(1, FOES[my].stat.wind) }, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form); foe = mk(key, 1, z0, Math.PI, F.stat, F.lead, F.taste, form); me.foe = foe; foe.foe = me;
+  const z0 = bladed() ? 1.15 : .85, form = [18, 3]; tape.clear(); me = on_ ? mk(my, far_ ? 1 : 0, far_ ? z0 : -z0, far_ ? Math.PI : 0, EVEN, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form) : mk(my, 0, -z0, 0, G.match && G.match.life ? life.stat() : my === ME ? { wind: 1.1, tough: 1.12 } : { ...FOES[my].stat, wind: Math.max(1, FOES[my].stat.wind) }, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form); foe = on_ ? mk(key, far_ ? 0 : 1, far_ ? -z0 : z0, far_ ? 0 : Math.PI, EVEN, 'L', { 14: 0, 13: .12, 17: .05, 15: .16 }, form) : mk(key, 1, z0, Math.PI, F.stat, F.lead, F.taste, form); me.foe = foe; foe.foe = me;
   fx.people = [me.act, foe.act]; brain = null; myBrain = null; steel = null;
   brawl = new Brawl(world, [me, foe], { blow, over: f => death(f), cold, woke, fading, real: () => G.state === 'fight', say: k => snd[k] && snd[k]() }); const env = arena.env && arena.env.texture;
   if (bladed()) {
@@ -173,12 +181,17 @@ async function pairUp(key) {
   } else if (kind() === 'knuckle') for (const f of [me, foe]) { f.iron = true; f.held = new GearLook(f, 'knuckle', env, scene, ORDER.indexOf(f.name) % 2 === 1); }
   terms(key); pad.arms = true; pad.fists = true; view.arms = false; chat.kind = kind();
   let rt = 0, gt = 0; world.onRope = (b, d, v) => { const f = b.owner.fighter; if (!f) return; arena.lean(f.id, b.x, b.z, Math.min(.42, d + .05), clamp(b.y, .5, 1.25)); if (G.time - rt > .5 && v > 1) { rt = G.time; snd.rope(sat(v / 3)); } };
-  world.onGround = k => { if (arena.tread && k.vn < -2 && G.time - (arena.trT || 0) > .06) { arena.trT = G.time; arena.tread(k.px, k.pz, sat((-k.vn - 1) / 4), fx); } if (/foot/.test(k.p.part) && k.vn > -3) return; const v = -k.vn; if (arena.soft && G.time - (k.p.dent || 0) > .22) { k.p.dent = G.time; const big = /chest|pelvis|belly/.test(k.p.part); arena.press(k.px, k.pz, Math.random() * 6.28, .30 + .5 * sat(v / 3), 2, big ? .26 : /head|thigh/.test(k.p.part) ? .15 : .09); } if (v > 1.7 && G.time - gt > .10) { gt = G.time; const w = sat((v - 1.2) / 4) * (/chest|pelvis|belly|head/.test(k.p.part) ? 1 : .45); snd.body(w); fx.sand(k.px, k.pz, w); } };
+  world.onGround = k => { if (arena.tread && k.vn < -2 && G.time - (arena.trT || 0) > .06) { arena.trT = G.time; arena.tread(k.px, k.pz, sat((-k.vn - 1) / 4), fx); } if (/foot/.test(k.p.part) && k.vn > -3) return; const v = -k.vn; if (arena.soft && G.time - (k.p.dent || 0) > .22) { k.p.dent = G.time; dent(k.p.part, k.px, k.pz, v); cast('de', k.p.part, r3(k.px), r3(k.pz), r3(v)); } if (v > 1.7 && G.time - gt > .10) { gt = G.time; thud(k.p.part, k.px, k.pz, v); cast('th', k.p.part, r3(k.px), r3(k.pz), r3(v)); } };
   view.snap(me, foe);
 }
 
+// a body comes down
+const dent = (part, x, z, v) => { if (arena.soft) arena.press(x, z, Math.random() * 6.28, .30 + .5 * sat(v / 3), 2, /chest|pelvis|belly/.test(part) ? .26 : /head|thigh/.test(part) ? .15 : .09); };
+const thud = (part, x, z, v) => { const w = sat((v - 1.2) / 4) * (/chest|pelvis|belly|head/.test(part) ? 1 : .45); snd.body(w); fx.sand(x, z, w); };
+
 // what he brings from yesterday, and how the other one goes about it
 function terms(key) {
+  if (online()) { brain = null; me.heart = foe.heart = .3; return; }
   const M = G.match, F = FOES[key], i = ORDER.indexOf(key); brain = new (bladed() ? Blader : Brawler)(foe, { ...F.brain, grab: bladed() ? .30 : .22, mean: .35 + .45 * i / (ORDER.length - 1) }, M ? M.edge + (M.more || 0) * M.k : 1); foe.heart = i / (ORDER.length - 1); me.heart = .3;      // how often a man comes round again after the lights flicker
   if (M && M.life) { const kin = life.kin(key); if (kin) { foe.heart = Math.min(1, foe.heart + .15); brain.c.mean = Math.min(.92, brain.c.mean + .12); }      // he has somebody to pay back
     const h = M.carry || life.s.hurt, g = life.s.gear; me.rattled = h.head * .9; me.hurtBody = h.body * .7; me.arms = { L: h.armL, R: h.armR }; me.legHurt = { L: h.legL, R: h.legR }; me.wake = 1 - .42 * Math.min(1, me.rattled); me.brain = .22 * h.head; me.worn = { wrap: g.includes('wrap'), mouth: g.includes('mouth'), belt: g.includes('belt'), shoes: g.includes('shoes') }; }
@@ -186,9 +199,9 @@ function terms(key) {
 const left = f => ({ head: Math.min(1, Math.max((f.rattled || 0) / .9, f.brain || 0) + (f.state === 'ko' ? .18 : 0)), body: Math.min(1, (f.hurtBody || 0) / 1.3), armL: f.arms.L, armR: f.arms.R, legL: f.legHurt.L, legR: f.legHurt.R });
 
 const hooks = {
-  swing: (f, k) => { const p = k ? k.pow : .7; snd.swing(p); if (p > .3 || Math.random() < .4) snd.breath(p, f.rig.s > 1.1); },
-  down: f => { if (G.state === 'title') return; if (steel && G.state === 'fight' && Math.random() < .12) steel.dropped(f); if (G.stats && G.state === 'fight') G.stats[f === me ? 'foe' : 'me'].down++; const o = f === me ? foe : me; if (o.hands && (o.hands.grips || G.time - (o.hands.last || -9) < .6)) chat.react('throw', .9); else chat.react('down', .7); arena.roar(1); snd.roar(.75); },
-  rose: f => { chat.react('up', .5); arena.roar(.6); snd.roar(.35); },
+  swing: (f, k) => { const p = k ? k.pow : .7; cast('sw', ix(f), r3(p)); snd.swing(p); if (p > .3 || Math.random() < .4) snd.breath(p, f.rig.s > 1.1); },
+  down: f => { if (G.state === 'title') return; cast('dn', ix(f)); if (steel && G.state === 'fight' && Math.random() < .12) steel.dropped(f); if (G.stats && G.state === 'fight') G.stats[f === me ? 'foe' : 'me'].down++; const o = f === me ? foe : me; if (o.hands && (o.hands.grips || G.time - (o.hands.last || -9) < .6)) chat.react('throw', .9); else chat.react('down', .7); arena.roar(1); snd.roar(.75); },
+  rose: f => { cast('up', ix(f)); chat.react('up', .5); arena.roar(.6); snd.roar(.35); },
 };
 
 // ------------------------------------------------------------------ a blow lands
@@ -196,6 +209,7 @@ const hooks = {
 const NOSTRIL = [.008, -.049, .040], LIP = [.015, -.070, .037], BROW = [.042, .015, .020];
 const onHead = (f, l, flip = 1) => { const c = f.rig.eye, s = f.rig.s; return [c[0] + l[0] * s * flip, c[1] + l[1] * s, c[2] + l[2] * s]; };
 function blow(e) {
+  if (hosting()) cast('bl', [ix(e.by), ix(e.on), e.part, r3s(e.p), r3s(e.dir), e.zone, r3(e.force), r3(e.dmg), (e.blocked ? 1 : 0) | (e.chin ? 2 : 0) | (e.kick ? 4 : 0) | (e.ko ? 8 : 0) | (e.again ? 16 : 0) | (e.iron ? 32 : 0) | (e.dead ? 64 : 0), r3s(e.local), e.S || '', e.by.combo || 0]);
   if (steel && e.kick) steel.boot(e);
   const { by, on, p, dir, zone, force, blocked, chin } = e, dmg = e.dmg * 2.2, k = sat(dmg / 17), mine = on === me, show = G.state === 'fight' || G.state === 'over';
   if (G.state === 'title') { on.hp = Math.max(on.hp, 46); }
@@ -273,20 +287,23 @@ function wick(f, x, z, R) {
 const big_ = f => f.rig.s > 1.07, called = (t, s) => { say(t); G.callT = s; }, tip = (t, s) => { G.tip = t; G.tipT = s; };
 // out is not over: he lies there and breathes, and the other one goes on
 function cold(f) {
+  cast('co', ix(f));
   if (G.state !== 'fight') return; const mine_ = f === me; G.stats[mine_ ? 'foe' : 'me'].ko++; called('기절', 1.05); chat.react(mine_ ? 'mecold' : 'cold', 1); arena.roar(1); snd.roar(.9); snd.last(big_(f), .55); if (G.time > (G.dragAt || 0)) { G.drag = .5; G.dragAt = G.time + 3; }
   if (mine_) { G.taps = 0; G.pulse = 0; } else if (!steel) { const n = store.get('taughtCold', 0); if (n < 3) { store.set('taughtCold', n + 1); tip('아직 안 끝났다. 빨간 막대가 남은 숨이다', 4.5); } }
 }
-function woke(f) { if (G.state !== 'fight') return; snd.gasp(big_(f)); called(f === me ? '정신이 든다' : '깨어났다', .9); G.tipT = 0; chat.react('woke', 1); arena.roar(.9); snd.roar(.6); if (f === me) { view.jolt = .8; G.floorHint = 0; } }
+function woke(f) { cast('wo', ix(f)); if (G.state !== 'fight') return; snd.gasp(big_(f)); called(f === me ? '정신이 든다' : '깨어났다', .9); G.tipT = 0; chat.react('woke', 1); arena.roar(.9); snd.roar(.6); if (f === me) { view.jolt = .8; G.floorHint = 0; } }
 // he will not come round any more: it is only a matter of how long the breath lasts
-function fading(f) { if (G.state !== 'fight') return; f.last_ = f.dying; chat.react('fading', .9); snd.last(big_(f), .8); }
+function fading(f) { cast('fa', ix(f)); if (G.state !== 'fight') return; f.last_ = f.dying; chat.react('fading', .9); snd.last(big_(f), .8); }
 // a thumb hammering on the glass brings the player back sooner
 // anywhere on the screen, any key, any button
 addEventListener('pointerdown', () => rouse(), true); addEventListener('keydown', e => { if (!e.repeat && e.key !== 'Escape') rouse(); }, true);
-function rouse() { if (G.state !== 'fight' || !me || me.state !== 'ko' || me.dead || me.dying > 0 || me.downT < .3) return; me.out = Math.max(.03, me.out - .30 / (1 + .35 * Math.max(0, me.kos - 1))); G.pulse = 1;      // every time it is harder to come back
-  buzz(8); if ((G.taps = (G.taps || 0) + 1) % 3 === 0) snd.heart(); }
+const outCold = f => f && f.state === 'ko' && !f.dead && !(f.dying > 0) && f.downT > .3;
+const wakeUp = f => { if (outCold(f)) f.out = Math.max(.03, f.out - .30 / (1 + .35 * Math.max(0, f.kos - 1))); };      // every time it is harder to come back
+function rouse() { if (G.state !== 'fight' || !outCold(me)) return; if (online()) net.cnt.tap++; else wakeUp(me); G.pulse = 1; buzz(8); if ((G.taps = (G.taps || 0) + 1) % 3 === 0) snd.heart(); }
 
 // the end of it. Nobody shouts at first
 function death(f) {
+  cast('ov', ix(f));
   if (G.state !== 'fight') return; G.state = 'over'; G.over = 0; G.won = f === foe; say(''); G.callT = 0; G.tipT = 0; pad.enabled = false; pad.drop(); document.body.classList.remove('play'); document.body.classList.add('hush'); if (foe.hands) for (const x of [me, foe]) { x.hands.want(false); x.hands.let_(); }
   const struck = G.lastHit && G.lastHit.on === f && G.time - G.lastHit.t < .25; if (struck) tape.mark(G.lastHit); const M = G.match, more = M && (G.won && M.k + 1 < M.foes.length); G.more = more; if (more) G.quick = true;
   chat.react(G.won ? 'win' : 'lose', 1); G.slow = struck ? .22 : .55; G.cut = view.first > .5; if (!G.cut) view.mode = 'ko'; snd.still(more ? 1.6 : 2.6); snd.last(big_(f), 1); G.hearts = [.30, 1.20, 2.45]; snd.play = false; if (!more && document.exitPointerLock) try { document.exitPointerLock(); } catch { }
@@ -319,9 +336,30 @@ async function begin(key) {
   await new Promise(r => setTimeout(r, 200)); try { await pairUp(key); progress(1); } catch (e) { console.error(e); G.busy = false; G.match = null; await home(); arrived(); $('togo').textContent = '상대를 불러오지 못했다. 다시 떼어 보라'; return; } G.busy = false;
   me.raw = foe.raw = 0; G.stats = { me: { n: 0, best: 0, combo: 0, down: 0, ko: 0 }, foe: { n: 0, best: 0, combo: 0, down: 0, ko: 0 } }; G.t0 = G.time; chat.reset(); bell();
 }
+// ---- with a friend: both devices fetch the same place and the same two men, and only when both have them the bell goes
+const settled = async () => { for (let i = 0; i < 400 && (G.busy || G.state === 'load'); i++) await new Promise(r => setTimeout(r, 50)); };
+async function meet(o) {
+  await settled(); if (!net.link || net.st !== 'bout') return; if (G.state === 'replay') endrun(); $('pause').classList.remove('show'); const i = net.role === 'guest' ? 1 : 0, N = net.meets = (net.meets || 0) + 1, off = () => N !== net.meets || net.st !== 'bout' || !net.link;
+  const M = G.match = { online: true, kind: o.kind, map: o.map, as: o.men[i], foes: [o.men[1 - i]], edge: 1, k: 0 }; document.body.dataset.kind = kind(); document.body.classList.remove('hush'); G.state = 'load'; sheet(null); snd.start(); waiting(MAPS[M.map].wait, M.map);
+  try {
+    if (M.map !== G.map) { G.foeKey = M.foes[0]; if (!await enter(M.map, false, true)) throw Error('place'); } if (off()) return; waiting('친구 부르는 중', M.map);
+    G.busy = true; await new Promise(r => setTimeout(r, 120)); await pairUp(M.foes[0]); progress(1); G.busy = false; if (off()) return; $('loadmsg').textContent = '친구를 기다리는 중'; if (!await net.both() || off()) return;
+    me.raw = foe.raw = 0; G.stats = { me: { n: 0, best: 0, combo: 0, down: 0, ko: 0 }, foe: { n: 0, best: 0, combo: 0, down: 0, ko: 0 } }; G.t0 = G.time; chat.reset(); bell();
+  } catch (e) { console.error(e); G.busy = false; net.leave(); await home(); arrived(); hub.tab('net'); note('불러오지 못했다. 다시 해 본다'); }
+}
+// the other end has gone. why: 'bye' he walked away, else the line broke
+async function apart_(why) {
+  if (!online()) return; const was = G.state; net.meets = (net.meets || 0) + 1; await settled(); if (was === 'end' || G.state === 'end') { note(why === 'bye' ? '친구가 나갔다' : '연결이 끊겼다'); return; }
+  document.body.classList.remove('play', 'hush'); pad.enabled = false; G.state = 'gone'; view.mode = 'ko'; snd.under(false); snd.play = false; $('goneword').textContent = why === 'bye' ? '도망갔다' : '끊겼다'; $('gonewhy').textContent = why === 'bye' ? '친구가 판을 두고 나갔다.' : '친구 쪽 연결이 끊어졌다.'; arrived(); sheet('gone');
+}
+let noteT = 0; function note(t) { const e = $('toast'); clearTimeout(noteT); if (!t) { e.classList.remove('show'); return; } e.textContent = t; e.classList.add('show'); noteT = setTimeout(() => e.classList.remove('show'), 4200); }
+// names can hold any letter there is: the whole of the heavy type is only fetched for that
+let whole = null; const fullType = () => whole || (whole = (async () => { const x = new FontFace('Black Han Sans', await file('f_full.woff2'), { weight: '400' }); await x.load(); document.fonts.add(x); })());
+const callme = who => net.name(who, who === net.mine ? G.match.as : G.match.foes[0]);
+
 // to their places. The wounds of the last round come along
 function bell() {
-  const M = G.match; if (kind() !== 'fist') snd.arm(); sheet(null); document.body.classList.remove('hush'); document.body.classList.add('play'); $('myname').textContent = M.as ? FOES[M.as].title : '나'; $('foename').textContent = named(G.foeKey).title; $('rule').textContent = M.run ? `${M.k + 1}번째` : M.foes.length > 1 ? `${M.k + 1}번째, 모두 ${M.foes.length}명` : ''; $('dots').textContent = M.card && M.card.trial ? '승급전' : ''; G.slow = 1; G.quick = false; G.still = null; G.lastHit = null;
+  const M = G.match; if (kind() !== 'fist') snd.arm(); sheet(null); document.body.classList.remove('hush'); document.body.classList.add('play'); $('myname').textContent = M.online ? callme(net.mine) : M.as ? FOES[M.as].title : '나'; $('foename').textContent = named(G.foeKey).title; $('rule').textContent = M.run ? `${M.k + 1}번째` : M.foes.length > 1 ? `${M.k + 1}번째, 모두 ${M.foes.length}명` : ''; $('dots').textContent = M.card && M.card.trial ? '승급전' : ''; G.slow = 1; G.quick = false; G.still = null; G.lastHit = null;
   view.mode = 'fight'; view.first = view.wantFirst ? 1 : 0; view.snap(me, foe); view.low = 0; for (const d of view.drops) d.w = 0; G.endT = 0;
   G.state = 'ready'; G.ready = 0; G.go = 0; pad.drop(); pad.enabled = true; arrived(); say(named(G.foeKey).title); G.callT = G.tipT = 0; view.fade = 1; snd.big(); arena.roar(.7); snd.roar(.5); snd.play = true;
 }
@@ -330,7 +368,7 @@ async function again() { const M = G.match; if (G.busy) return; M.k++; M.carry =
 
 function finish() {
   G.state = 'end'; document.body.classList.remove('hush'); const M = G.match, s = G.stats, secs = Math.max(1, Math.round((G.endT || G.time) - G.t0)), F = named(G.foeKey), arms = !!steel, dm = arms && steel.stats.get(me), df = arms && steel.stats.get(foe), key = WON[kind()], list = store.get(key, []), long = `${secs >= 60 ? Math.floor(secs / 60) + '분 ' : ''}${secs % 60}초`;
-  if (G.won && !list.includes(G.foeKey)) store.set(key, [...list, G.foeKey]); let word = G.won ? '이겼다' : M.life ? '죽다 살았다' : '죽었다', line = G.won ? `${F.title}, ${long} 만에 숨지다` : M.life ? `${F.title} 앞에서 숨만 붙어 실려 나가다` : `${F.title} 앞에서 숨지다`; const rows = [];
+  if (G.won && !M.online && !list.includes(G.foeKey)) store.set(key, [...list, G.foeKey]); let word = G.won ? '이겼다' : M.life ? '죽다 살았다' : '죽었다', line = G.won ? `${F.title}, ${long} 만에 숨지다` : M.life ? `${F.title} 앞에서 숨만 붙어 실려 나가다` : `${F.title} 앞에서 숨지다`; const rows = [];
   if (M.life) {
     const o = life.settle(M.card, M.bet, G.won, left(me), M.foes.slice(0, M.k + (G.won ? 1 : 0)), !G.won); M.done = true; if (o.up) { word = RANKS[life.s.rank]; line = life.s.rank >= RANKS.length - 1 ? '이 판에 이름이 남았다' : '승급했다. 이제 그렇게 불린다'; } rows.push(G.won ? ['상금', cash(o.prize)] : ['잃은 참가비', cash(M.card.fee * M.bet)]); if (o.days) rows.push(['누워 있던 날', `${o.days}일`]); if (!o.up && life.s.rank < RANKS.length - 1) rows.push(['승급까지', life.ready ? '승급전 붙음' : `${life.need - life.s.pts}점`]);
   }
@@ -338,11 +376,13 @@ function finish() {
   rows.push(...(arms ? [['찌르기', dm.n + '번'], ['베기', dm.cuts + '번'], ['가장 깊이', Math.round(dm.deep) + 'cm'], ['찔리고 베임', df.n + df.cuts + '번']] : [['때린 주먹', s.me.n + '번'], ['맞은 주먹', s.foe.n + '번'], ['넘어뜨림', s.me.down + '번'], ['기절시킴', s.me.ko + '번']]), ['걸린 시간', long], ['최고 시청자', chat.best.toLocaleString('ko-KR') + '명']);
   $('stats').replaceChildren(...rows.map(([a, b]) => { const li = document.createElement('li'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; li.append(x, y); return li; }));
   if (rows.length > 8) rows.splice(rows.length - 3, 1);      // eight lines is what the sheet has room for
-  const i = ORDER.indexOf(G.foeKey), next = G.won && !M.run && i < ORDER.length - 1 ? ORDER[i + 1] : null, go = k => () => { const n = ORDER.length - 1; start({ ...M, foes: k ? [k] : M.foes, edge: k ? mix(.80, 1.10, ORDER.indexOf(k) / n) : M.edge }); }, T = M.life ? [['대진으로', '', () => { hub.tab('card'); home(); }]] : [next ? [FOES[next].title, '다음 상대와 붙기', go(next)] : ['다시 붙기', '', go()], ...(next ? [['다시 붙기', FOES[G.foeKey].title, go()]] : []), ['나가기', '', home]];
+  const i = ORDER.indexOf(G.foeKey), next = G.won && !M.run && !M.online && i < ORDER.length - 1 ? ORDER[i + 1] : null, go = k => () => { const n = ORDER.length - 1; start({ ...M, foes: k ? [k] : M.foes, edge: k ? mix(.80, 1.10, ORDER.indexOf(k) / n) : M.edge }); }, T = M.life ? [['대진으로', '', () => { hub.tab('card'); home(); }]] : M.online ? [['다시 붙기', net.role === 'host' ? '' : '방장에게 말하기', () => { if (!net.on) { room_(); return; } if (!net.more()) { room_(); note('한 판 더 하자고 말했다'); } }], ['방으로', '', () => room_()]] : [next ? [FOES[next].title, '다음 상대와 붙기', go(next)] : ['다시 붙기', '', go()], ...(next ? [['다시 붙기', FOES[G.foeKey].title, go()]] : []), ['나가기', '', home]];
   $('endtabs').replaceChildren(...T.map(([t, u, fn]) => { const b = document.createElement('button'), x = document.createElement('b'); x.textContent = t; b.append(x); if (u) { const y = document.createElement('span'); y.textContent = u; b.append(y); } b.addEventListener('click', () => hub.rip(b, fn)); return b; }));
   sheet('end'); hub.paint(G.map); const box = $('end').querySelector('.open'), px = Math.round(box.offsetWidth * Math.min(2, devicePixelRatio || 1)), pic = $('endpic'); const c = verdict({ word, line, map: G.map, frame: G.still }, px, innerWidth > innerHeight && innerHeight < 620 ? Math.round(px * pic.offsetHeight / (pic.offsetWidth || 1)) : 0); pic.replaceChildren(c); box.classList.remove('come'); void box.offsetWidth; box.classList.add('come'); snd.page(); $('endline').textContent = `${word}. ${line}`; $('endtabs').firstElementChild.focus({ preventScroll: true });
 }
-async function home() { G.match = null; document.body.dataset.kind = kind(); await pairUp(G.foeKey); title(); }
+async function home() { G.match = null; document.body.dataset.kind = kind(); await pairUp(FOES[G.foeKey] ? G.foeKey : ORDER[0]); title(); }
+// back to the paper both of them look at
+async function room_() { net.back(); hub.at = 'net'; await home(); hub.tab('net'); }
 
 // ---- the last blow once more, from the side
 const still = () => { const c = document.createElement('canvas'), v = $('view'), k = Math.min(1, 760 / v.width); c.width = Math.round(v.width * k); c.height = Math.round(v.height * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.dim = clamp(view.fade, .25, 1); G.still = c; };
@@ -358,12 +398,14 @@ function rerunStep(real) {
 }
 function endrun() { if (G.state !== 'replay') return; tape.back([me, foe]); $('again').classList.remove('on'); if (!G.still) still(); view.mode = 'ko'; finish(); }
 
-function pause(force) { if (G.state === 'fight' || G.state === 'ready') { G.was = G.state; G.state = 'pause'; pad.drop(); sheet('pause'); document.body.classList.remove('play'); try { document.exitPointerLock && document.exitPointerLock(); } catch { } } else if (G.state === 'pause' && !force) { G.state = G.was; sheet(null); document.body.classList.add('play'); G.last = performance.now(); } }
+function pause(force) {
+  if (online()) { if (force || !/ready|fight/.test(G.state)) return; const open = $('pause').classList.contains('show'); sheet(open ? null : 'pause'); $('pausenote').hidden = false; document.body.classList.toggle('play', open); pad.drop(); try { document.exitPointerLock && document.exitPointerLock(); } catch { } return; } $('pausenote').hidden = true;  if (G.state === 'fight' || G.state === 'ready') { G.was = G.state; G.state = 'pause'; pad.drop(); sheet('pause'); document.body.classList.remove('play'); try { document.exitPointerLock && document.exitPointerLock(); } catch { } } else if (G.state === 'pause' && !force) { G.state = G.was; sheet(null); document.body.classList.add('play'); G.last = performance.now(); } }
 
 function buttons() {
   const on = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); snd.start(); snd.tick(); fn(e); });
   on('helpback', () => sheet(G.state === 'pause' ? 'pause' : 'title')); on('eye', flip); on('hold', () => pause()); on('resume', () => pause()); on('how2', () => sheet('help')); on('skip', endrun);
-  on('quit', async () => { const M = G.match; if (M && M.life && !M.done) life.settle(M.card, M.bet, false, left(me), M.foes.slice(0, M.k)); await home(); });
+  on('goneback', () => room_());
+  on('quit', async () => { if (online()) { net.leave(); net.meets++; G.state = 'load'; sheet(null); await room_(); return; }  const M = G.match; if (M && M.life && !M.done) life.settle(M.card, M.bet, false, left(me), M.foes.slice(0, M.k)); await home(); });
   // his own body turns with the finger
   const t = $('turn'); let x = null; t.addEventListener('pointerdown', e => { x = e.clientX; try { t.setPointerCapture(e.pointerId); } catch { } }); t.addEventListener('pointermove', e => { if (x === null) return; view.turn = (view.turn || 0) - (e.clientX - x) * .011; view.spin = 0; x = e.clientX; }); for (const k of ['pointerup', 'pointercancel']) t.addEventListener(k, () => { x = null; });
   snd.loud(CONF.vol); pad.sense = CONF.sense; view.calm = CONF.shake;
@@ -385,49 +427,57 @@ function hints(dt) {
 }
 
 // two thumbs, two hands: the left one walks, the right one is a fist. Resting it on the glass is a guard, pushing it is a blow
-function fistwork(dt) {
-  const i = pad.read(), y = me.mo.yaw, s = Math.sin(y), c = Math.cos(y), H = me.hands; if (!me.up) { if (me.state === 'ko') { const g = pad.pads(), n = g ? g.buttons.filter(b => b.pressed).length : 0; if (n > (G.padN || 0)) rouse(); G.padN = n; } me.walk(0, 0); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); me.cover_ = false; if (floor()) onfloor(i, pad.weapon(dt)); return; }
-  if (H.fetch) { const g = H.fetch.p, p = me.pos(), dx = g[0] - p[0], dz = g[2] - p[2], d = Math.hypot(dx, dz) || 1, v = clamp((d - .26) * 4, 0, 1.3); me.walk(dx / d * v, dz / d * v); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); me.cover_ = false; pad.weapon(dt); return; }
-  const h = pad.weapon(dt), r = Math.hypot(h[0], h[1]), both = H.grips === 2, mouse = pad.btn.L || pad.btn.R; if (steel && H.steel) H.single(mouse || !pad.btn || pad.touch || pad.ws ? h[0] : 0, mouse || pad.touch || pad.ws ? h[1] : 0, dt); else if (mouse && !both) { for (const S of ['L', 'R']) H.drive(S, h[0], h[1], pad.btn[S]); H.pullBy(0, 0); } else H.single(h[0], h[1], dt);
-  const guard = (i.guard || pad.ws && r < .24 && G.time - (G.lastBlow || -9) > .22 || mouse && r < .16) && !both; if (H.h.L.live > 0 || H.h.R.live > 0) G.lastBlow = G.time; me.cover_ = !!guard;
-  const k = (H.grips ? .62 : guard ? .72 : 1) * (me.heldBy ? .7 : 1), f = i.y * (i.y > 0 ? 1.45 : 1.25) * k, l = i.x * 1.2 * k; me.walk(s * f + c * l, c * f - s * l);
+function fistwork(dt, M = me, P = pad, C = G) {
+  const i = P.read(), y = M.mo.yaw, s = Math.sin(y), c = Math.cos(y), H = M.hands; if (!M.up) { if (M.state === 'ko') { const g = P.pads(), n = g ? g.buttons.filter(b => b.pressed).length : 0; if (n > (C.padN || 0)) rouse(); C.padN = n; } M.walk(0, 0); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); M.cover_ = false; if (floorOf(M)) onfloor(i, P.weapon(dt), M, C, M === me && P === pad ? camYaw() : P.s.cam); return; }
+  if (H.fetch) { const g = H.fetch.p, p = M.pos(), dx = g[0] - p[0], dz = g[2] - p[2], d = Math.hypot(dx, dz) || 1, v = clamp((d - .26) * 4, 0, 1.3); M.walk(dx / d * v, dz / d * v); for (const S of ['L', 'R']) H.drive(S, 0, 0, false); M.cover_ = false; P.weapon(dt); return; }
+  const h = P.weapon(dt), r = Math.hypot(h[0], h[1]), both = H.grips === 2, mouse = P.btn.L || P.btn.R; if (steel && H.steel) H.single(mouse || !P.btn || P.touch || P.ws ? h[0] : 0, mouse || P.touch || P.ws ? h[1] : 0, dt); else if (mouse && !both) { for (const S of ['L', 'R']) H.drive(S, h[0], h[1], P.btn[S]); H.pullBy(0, 0); } else H.single(h[0], h[1], dt);
+  const guard = (i.guard || P.ws && r < .24 && G.time - (C.lastBlow || -9) > .22 || mouse && r < .16) && !both; if (H.h.L.live > 0 || H.h.R.live > 0) C.lastBlow = G.time; M.cover_ = !!guard;
+  const k = (H.grips ? .62 : guard ? .72 : 1) * (M.heldBy ? .7 : 1), f = i.y * (i.y > 0 ? 1.45 : 1.25) * k, l = i.x * 1.2 * k; M.walk(s * f + c * l, c * f - s * l);
   // the left stick snapped back: a hop out of reach; snapped to the side: the head goes off the line
-  G.hopT = (G.hopT || 0) - dt; const m = Math.hypot(i.x, i.y); if (m < .4) G.hopA = G.time; else if (m > .85 && G.time - (G.hopA ?? -9) < .13 && G.hopT < 0 && me.wind > 8 && !H.grips) { if (i.y < -.75) { G.hopT = .7; me.wind -= 5; me.mo.hop = .22; me.mo.dodge = [-s * 2.3, -c * 2.3]; snd.foot(.8); } else if (Math.abs(i.x) > .8) { G.hopT = .5; me.wind -= 3; G.slipT = .30; G.slipX = Math.sign(i.x); snd.foot(.5); } } G.slipT = Math.max(0, (G.slipT || 0) - dt); me.lean(G.slipT > 0 ? G.slipX * .95 : i.lean[0], G.slipT > 0 ? .25 : i.lean[1]);
-  if (h[1] > .75) coach('up'); if (h[1] < -.7) coach('down'); if (Math.abs(h[0]) > .8) coach('side'); if (guard) coach('guard'); if (H.grips) coach('grab');
+  C.hopT = (C.hopT || 0) - dt; const m = Math.hypot(i.x, i.y); if (m < .4) C.hopA = G.time; else if (m > .85 && G.time - (C.hopA ?? -9) < .13 && C.hopT < 0 && M.wind > 8 && !H.grips) { if (i.y < -.75) { C.hopT = .7; M.wind -= 5; M.mo.hop = .22; M.mo.dodge = [-s * 2.3, -c * 2.3]; snd.foot(.8); } else if (Math.abs(i.x) > .8) { C.hopT = .5; M.wind -= 3; C.slipT = .30; C.slipX = Math.sign(i.x); snd.foot(.5); } } C.slipT = Math.max(0, (C.slipT || 0) - dt); M.lean(C.slipT > 0 ? C.slipX * .95 : i.lean[0], C.slipT > 0 ? .25 : i.lean[1]);
+  if (M !== me) return; if (h[1] > .75) coach('up'); if (h[1] < -.7) coach('down'); if (Math.abs(h[0]) > .8) coach('side'); if (guard) coach('guard'); if (H.grips) coach('grab');
 }
 
 // down there the same thumbs do what is left to do: the left one drags him away, a flick of the right one is a heel or a fist from below
-const fwd = new THREE.Vector3();
-function onfloor(i, h) {
-  const A = me.ground.ask, r = Math.hypot(h[0], h[1]); if (Math.hypot(i.x, i.y) > .35) { view.cam.getWorldDirection(fwd); const l = Math.hypot(fwd.x, fwd.z) || 1, s = fwd.x / l, c = fwd.z / l; A.move = [s * i.y + c * i.x, 0, c * i.y - s * i.x]; }
-  if (r > .6) { if (!G.flick) { G.flick = true; A.hit = 1; } } else if (r < .35) G.flick = false;
+const fwd = new THREE.Vector3(), camYaw = () => { view.cam.getWorldDirection(fwd); return Math.atan2(fwd.x, fwd.z); };
+function onfloor(i, h, M, C, cam) {
+  const A = M.ground.ask, r = Math.hypot(h[0], h[1]); if (Math.hypot(i.x, i.y) > .35) { const s = Math.sin(cam), c = Math.cos(cam); A.move = [s * i.y + c * i.x, 0, c * i.y - s * i.x]; }
+  if (r > .6) { if (!C.flick) { C.flick = true; A.hit = 1; } } else if (r < .35) C.flick = false;
 }
+// the two buttons
+const floorOf = f => G.state === 'fight' && f && f.ground && f.state === 'down', liveOf = f => G.state === 'fight' && f && f.up;
+function doKick(f) { if (floorOf(f)) f.ground.ask.kick = 1; else if (liveOf(f) && f.kickOut() && f === me) coach('kick'); }
+function doGrab(f) { if (floorOf(f)) { f.ground.ask.grab = 1; return; } if (!liveOf(f) || !f.hands) return; const H = f.hands; if (f.near_ && !H.fetch) { H.fetch = { t: 0, p: f.held.loose.g }; return; } if (H.grips || H.wish) H.want(false), H.let_(); else H.want(true); }
 
 // ------------------------------------------------------------------ one step of the world
 function step(dt) {
   G.time += dt;
   if (G.state === 'fight') {
-    fistwork(dt);
-    brain.update(dt);
+    if (online()) { net.near.add(thumbs(pad, dt, camYaw(), net.cnt)); for (const [f, P, C] of [[me, net.near, net.cn], [foe, net.far, net.cf]]) { const o = P.next(); if (o.grab & 1) doGrab(f); if (o.kick) doKick(f); for (let i = 0; i < Math.min(4, o.tap); i++) wakeUp(f); fistwork(dt, f, P, C); } }
+    else { fistwork(dt); brain.update(dt); }
   } else if (G.state === 'title' && hub.at === 'self') { for (const f of [me, foe]) { f.walk(0, 0); if (f.hands) { f.cover_ = false; f.hands.want(false); for (const S of ['L', 'R']) f.hands.drive(S, 0, 0, false); } } }
   else if (G.state === 'title') { brain.update(dt); myBrain.update(dt); me.wind = Math.max(me.wind, 50); foe.wind = Math.max(foe.wind, 50); for (const f of [me, foe]) if (f.floored) f.struggle = 1; }
-  else if (G.state === 'ready') { me.walk(0, 0); foe.walk(0, 0); }
+  else if (G.state === 'ready' || G.state === 'gone') { for (const f of [me, foe]) { f.walk(0, 0); for (const S of ['L', 'R']) f.hands.drive(S, 0, 0, false); } }
   else if (G.state === 'over') { const w = G.won ? me : foe; if (w.up) apart(w, w.foe); else w.walk(0, 0); w.guard(false); w.spent = G.over > .8; if (w.hands) for (const S of ['L', 'R']) w.hands.drive(S, 0, 0, false); if (w.mo.strike && w.mo.strike.state === 'load') w.mo.strike = null; }
   for (const f of [me, foe]) { const k = f.mo.strike; if (k && k.state === 'go') f.lastFist = 'hand' + k.S; if (f.hands) for (const S of ['L', 'R']) if (f.hands.h[S].live > 0) f.lastFist = 'hand' + S; }
-  me.byHand = G.state === 'fight'; me.update(dt); foe.update(dt); world.step(dt); me.after(dt); foe.after(dt); brawl.update(dt); if (steel) steel.update(dt); handwork();
+  me.byHand = G.state === 'fight'; if (online()) foe.byHand = me.byHand; me.update(dt); foe.update(dt); world.step(dt); me.after(dt); foe.after(dt); brawl.update(dt); if (steel) steel.update(dt); handwork();
   for (const f of [me, foe]) f.comboT = Math.max(0, f.comboT - dt);
 }
 
 // what the hands did this instant, for the ear
-function handwork() { for (const f of [me, foe]) for (const e of f.hands.events.splice(0)) { if (G.state === 'title') continue; if (e.kind === 'swing') { snd.swing(.25 + .6 * e.big); if (Math.random() < .25 + .5 * e.big) snd.breath(.3 + .5 * e.big, f.rig.s > 1.1); } else if (e.kind === 'grab') { snd.cloth(.6, e.part === 'neck'); if (G.state === 'fight' && Math.random() < .7) chat.react(e.part === 'neck' ? 'choke' : 'grab', .2); } else if (e.kind === 'let') { snd.cloth(.25); f.hands.last = G.time; } else if (e.kind === 'groan') { if (G.state === 'fight') snd.groan(e.big * .7, f.rig.s > 1.07); } else if (e.kind === 'scrape') snd.scrape(e.big); else if (e.kind === 'push') { snd.cloth(.7); snd.breath(.8, f.rig.s > 1.1); } }
+function handsound(f, e) { if (e.kind === 'swing') { snd.swing(.25 + .6 * e.big); if (Math.random() < .25 + .5 * e.big) snd.breath(.3 + .5 * e.big, f.rig.s > 1.1); } else if (e.kind === 'grab') { snd.cloth(.6, e.part === 'neck'); if (G.state === 'fight' && Math.random() < .7) chat.react(e.part === 'neck' ? 'choke' : 'grab', .2); } else if (e.kind === 'let') { snd.cloth(.25); f.hands.last = G.time; } else if (e.kind === 'groan') { if (G.state === 'fight') snd.groan(e.big * .7, f.rig.s > 1.07); } else if (e.kind === 'scrape') snd.scrape(e.big); else if (e.kind === 'push') { snd.cloth(.7); snd.breath(.8, f.rig.s > 1.1); } }
+function handwork() {
+  for (const f of [me, foe]) for (const e of f.hands.events.splice(0)) { if (G.state === 'title') continue; cast('ha', ix(f), e.kind, r3(e.big || 0), e.part || ''); handsound(f, e); }
   if (G.state === 'fight') for (const f of [me, foe]) {      // what he still tries down there does not go unseen
-    const g = f.ground, k = g.act && g.act.k; if (k !== f.didLast) { f.didLast = k; const w = k === 'crawl' || k === 'scoot' ? 'crawl' : k === 'hold' ? 'leg' : k === 'stamp' || k === 'swing' || k === 'shove' ? 'below' : null; if (w && G.time > (G.sawT || 0) && Math.random() < .6) { G.sawT = G.time + 2.2; chat.react(w, w === 'leg' ? .6 : .3); arena.roar(.45); } } if (g.slips > (f.slipN || 0)) { chat.react('slip', .7); arena.roar(.7); snd.roar(.4); } f.slipN = g.slips;
+    const g = f.ground, k = g.act && g.act.k; if (k !== f.didLast) { f.didLast = k; const w = k === 'crawl' || k === 'scoot' ? 'crawl' : k === 'hold' ? 'leg' : k === 'stamp' || k === 'swing' || k === 'shove' ? 'below' : null; if (w && G.time > (G.sawT || 0) && Math.random() < .6) { G.sawT = G.time + 2.2; chat.react(w, w === 'leg' ? .6 : .3); arena.roar(.45); cast('re', w, w === 'leg' ? .6 : .3); } } if (g.slips > (f.slipN || 0)) { chat.react('slip', .7); arena.roar(.7); snd.roar(.4); } f.slipN = g.slips;
   }
-  if (G.state === 'fight') { const g = me.hands.grips || me.hands.wish || me.near_; $('grab').classList.toggle('on', !!g); const t = me.near_ ? '줍기' : me.hands.grips ? '놓기' : '잡기'; if ($('grab').textContent !== t) $('grab').textContent = t; } }
+  grabKey(me.hands.grips, me.hands.wish);
+}
+function grabKey(grips, wish) { if (G.state !== 'fight') return; const g = grips || wish || me.near_; $('grab').classList.toggle('on', !!g); const t = me.near_ ? '줍기' : grips ? '놓기' : '잡기'; if ($('grab').textContent !== t) $('grab').textContent = t; }
 
 function rules(dt) {
   arena.mood = G.state === 'fight' ? foe.dying > 0 || me.dying > 0 ? .16 : .46 : G.state === 'over' ? G.over < 2.4 ? .02 : .30 : .16;      // nobody stands still while two men go at each other
-  if (G.state === 'ready') { G.ready += dt; if (G.ready > 1.5 && !G.go) { G.go = 1; say('시작'); snd.gong(); arena.roar(1); snd.roar(.7); } if (G.ready > 2.1) { G.go = 0; G.state = 'fight'; brain.reset(); if (!store.get(TAUGHT(), false)) { G.hint = 0; G.hintT = .6; } setTimeout(() => { if (G.state === 'fight') say(''); }, 500); } }
+  if (G.state === 'ready') { G.ready += dt; if (G.ready > 1.5 && !G.go) { G.go = 1; say('시작'); snd.gong(); arena.roar(1); snd.roar(.7); } if (G.ready > 2.1) { G.go = 0; G.state = 'fight'; if (brain) brain.reset(); if (!store.get(TAUGHT(), false)) { G.hint = 0; G.hintT = .6; } setTimeout(() => { if (G.state === 'fight') say(''); }, 500); } }
   if (G.state === 'fight') {
     hints(dt);
     const low = sat((34 - me.hp) / 34); view.low = mix(view.low, low * .85, ease(3, dt)); if (low > .1) { G.beat = (G.beat || 0) - dt; if (G.beat <= 0) { G.beat = mix(1.1, .72, low); snd.heart(); } }
@@ -468,13 +518,31 @@ function loop(now) {
   }
 }
 
+// on the guest's side: the two men stand where the host says, and what happened to them is seen and heard here as if it had happened here
+function onlook(real) {
+  G.time += real; G.stop = G.drag = 0; const now = performance.now(), men = [foe, me]; net.acc = Math.min(.1, net.acc + real); while (net.acc >= 1 / 60) { net.acc -= 1 / 60; if (G.state === 'fight') { fistlook(); net.pour(thumbs(pad, 1 / 60, camYaw(), net.cnt)); } } net.flush();
+  if (net.play) { net.play.show(now, real, men); for (const e of net.play.due()) heard(e, men); } for (const f of men) f.comboT = Math.max(0, f.comboT - real); grabKey(me.hold_, me.wish_);
+  const n = Math.max(1, Math.round(real * 60)); for (const f of men) f.smear.push(f, real); if (arena.props) for (let i = 0; i < Math.min(3, n); i++) arena.props.step(1 / 60, [me, foe]); rules(real); show(real, 1, real, real);
+}
+// the first hints still go by what the thumbs do
+function fistlook() { const h = pad.weapon(0), g = pad.ws && Math.hypot(h[0], h[1]) < .24; if (h[1] > .75) coach('up'); if (h[1] < -.7) coach('down'); if (Math.abs(h[0]) > .8) coach('side'); if (g) coach('guard'); if (me.hold_) coach('grab'); }
+function heard(e, men) {
+  const [k, a, b, c, d, f, g] = e, M = men[a];
+  if (k === 'bl') { const [by, on, part, p, dir, zone, force, dmg, fl, local, S, combo] = a, B = men[by]; B.combo = combo; if (combo) B.comboT = 1; if (S) B.lastFist = 'hand' + S; blow({ by: B, on: men[on], part, p, dir, zone, force, dmg, blocked: !!(fl & 1), chin: !!(fl & 2), kick: !!(fl & 4), ko: !!(fl & 8), again: !!(fl & 16), iron: !!(fl & 32), dead: !!(fl & 64), local, S }); }
+  else if (k === 'sw') hooks.swing(M, { pow: b }); else if (k === 'dn') hooks.down(M); else if (k === 'up') hooks.rose(M); else if (k === 'ha') handsound(M, { kind: b, big: c, part: d });
+  else if (k === 'st') { const q = M.mo.feet[b]; q.p = [c, d]; q.yaw = f; M.mo.onStep(b, 0, g); } else if (k === 'de') dent(a, b, c, d); else if (k === 'th') thud(a, b, c, d); else if (k === 're') { chat.react(a, b); arena.roar(.45); }
+  else if (k === 'co') { M.kos++; cold(M); } else if (k === 'wo') woke(M); else if (k === 'fa') fading(M); else if (k === 'ov') { G.state = 'fight'; death(M); }
+}
+
 function frame(real) {
-  if (G.state === 'replay') { rerunStep(real); return; }
+  if (G.state === 'replay') { rerunStep(real); return; } if (guest() && /ready|fight|over/.test(G.state)) { onlook(real); return; }
   let k = G.slow, held = 1; if (G.stop > 0) { G.stop -= real; held = .035; } else if (G.drag > 0) { G.drag -= real; held = mix(1, .30, sat(G.drag / .16)); }
   G.acc += real * k * held; let n = 0; const h = 1 / 60;
-  while (G.acc >= h && n < 4) { step(h); for (const f of [me, foe]) { f.smear.push(f, h); } if (arena.props) arena.props.step(h, [me, foe]); G.acc -= h; n++; } if (n === 4) G.acc = 0;
-  rules(real);
-  const dt = real * k * Math.max(held, .24);
+  while (G.acc >= h && n < 4) { step(h); for (const f of [me, foe]) { f.smear.push(f, h); } if (arena.props) arena.props.step(h, [me, foe]); G.acc -= h; n++; } if (n === 4) G.acc = 0; if (hosting() && /ready|fight|over/.test(G.state)) net.tick(performance.now(), [me, foe]);
+  rules(real); show(real, n, h, real * k * Math.max(held, .24));
+}
+// how it looks. n steps of h seconds have gone by for the bodies, dt seconds for what flies about
+function show(real, n, h, dt) {
   for (const f of [me, foe]) {
     const q = f.shud; if (q) { q.t += real; const a = q.a * Math.exp(-q.t * 13) * Math.cos(q.t * 175); f.rig.shake = q.t < .3 ? [q.d[0] * a, q.d[1] * a, q.d[2] * a] : null; if (q.t >= .3) f.shud = null; }
     f.act.ripple(dt); if (n || q) { f.rig.skin(); { const p = f.hands && f.hands.press; f.act.update(h * n, p && p.k > .5 && f.pain > .2 ? f.rig.b[p.w.part].point(p.w.e, [0, 0, 0]) : (f === me ? foe : me).headPos()); } if (f.held) f.held.draw(h * n, arena.env && arena.env.texture); } f.smear.draw();
@@ -489,4 +557,4 @@ function frame(real) {
 
 boot().catch(e => { console.error(e); $('loadmsg').textContent = '불러오지 못했다. 새로고침하면 다시 해 본다'; });
 // hooks for checking the game from outside
-window.yacha = { G, MAPS, start, get life() { return life; }, get hub() { return hub; }, get brawl() { return brawl; }, get DB() { return DB; }, get R() { return R; }, get me() { return me; }, get foe() { return foe; }, get view() { return view; }, get arena() { return arena; }, get fx() { return fx; }, get brain() { return brain; }, get steel() { return steel; }, get pad() { return pad; }, tape, CONF, set, page, finish, free, enter, begin, frame, pause, flip, title, blow, rouse };
+window.yacha = { G, MAPS, start, get net() { return net; }, meet, get life() { return life; }, get hub() { return hub; }, get brawl() { return brawl; }, get DB() { return DB; }, get R() { return R; }, get me() { return me; }, get foe() { return foe; }, get view() { return view; }, get arena() { return arena; }, get fx() { return fx; }, get brain() { return brain; }, get steel() { return steel; }, get pad() { return pad; }, tape, CONF, set, page, finish, free, enter, begin, frame, pause, flip, title, blow, rouse };

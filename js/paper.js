@@ -62,10 +62,13 @@ export function flyer(b, w = 600) {
   };
   const band = (t, y, H, pad = .16) => { g.fillStyle = INK; g.fillRect(0, y, w, H); g.save(); g.globalCompositeOperation = 'source-over'; const q = g.createLinearGradient(0, 0, 0, h), k = roll(b.trial ? 'trial' : b.map); k.forEach((x, i) => q.addColorStop(i / (k.length - 1), x)); g.fillStyle = q; fit(g, t, m, y + H * pad, w - m * 2, H * (1 - 2 * pad)); g.restore(); g.fillStyle = INK; };
   const top = (a, z) => { line(g, a, m, 45 * u, 25 * u, 800); line(g, z, w - m, 45 * u, 25 * u, 800, 'right'); g.fillRect(m, 58 * u, w - 2 * m, 4 * u); };
-  const night = b.vs ? '오늘 밤' : `${b.day}일째 밤`;
+  const night = b.vs || b.room !== undefined ? '오늘 밤' : `${b.day}일째 밤`;
   if (b.vs) {                      // a bout of his own making: two names, one step apart
     const A = F[0].title, Z = last.title, H = 112 * u, n = t => clamp(wide(g, t, H) * 1.12, 128 * u, w - 2 * m - 96 * u); top(night, b.place); const wa_ = n(A), wz = n(Z); fit(g, A, m, 78 * u, wa_, H); fit(g, '대', m + wa_ + 20 * u, 78 * u, 56 * u, 56 * u); fit(g, Z, w - m - wz, 206 * u, wz, H);
     dots(F[0], -44 * u, 262 * u, 390 * u, 488 * u, HALF, { flip: true, front: true, cut: 640 * u }); dots(last, 232 * u, 282 * u, 400 * u, 500 * u, HALF, { front: true, cut: 640 * u }); band(b.run ? `${Z}부터 끝까지` : b.kind === 'dagger' ? '단검 들고 한 판' : b.kind === 'knuckle' ? '너클 끼고 한 판' : '맨주먹 한 판', 612 * u, 92 * u);
+  } else if (b.room !== undefined) {      // a friend is wanted: the number of the room as large as it goes, or the asking
+    top(night, b.place); if (b.room) { fit(g, b.room, m, 80 * u, w - 2 * m, 172 * u); dots(last, 96 * u, 196 * u, 448 * u, 560 * u, HALF, { front: true, cut: 640 * u }); g.save(); fit(g, '방', m, 276 * u, 96 * u, 60 * u); fit(g, '번호', m, 346 * u, 118 * u, 60 * u); g.restore(); band('이 번호로 들어온다', 612 * u, 92 * u); }
+    else { fit(g, '친구랑', m, 80 * u, w - 2 * m, 176 * u); dots(last, 96 * u, 176 * u, 448 * u, 560 * u, HALF, { front: true, cut: 640 * u }); fit(g, '한 판', m, 284 * u, 150 * u, 62 * u); fit(g, '붙자', m, 356 * u, 138 * u, 62 * u); band('링크 하나로 온다', 612 * u, 92 * u); }
   } else if (b.trial) {
     top(night, b.place); fit(g, '승급전', m, 80 * u, w - 2 * m, 168 * u); [1, 0, 2].map(i => [F[i], i]).forEach(([f, i]) => dots(f, (i * 176 - 6) * u, (278 + (i === 1 ? 0 : 26)) * u, 244 * u, 300 * u, [60, 0, 480, 590], { cell: .86, flip: i === 0, front: i !== 1, cut: 580 * u }));
     g.fillStyle = INK; const y = 560 * u, cw = (w - 2 * m) / 3; g.fillRect(0, y, w, 62 * u); const q = roll('trial'); g.fillStyle = q[2]; F.forEach((f, i) => { const W = Math.min(cw - 22 * u, wide(g, f.title, 36 * u)); fit(g, f.title, m + cw * i + (cw - W) / 2, y + 13 * u, W, 36 * u); }); g.fillStyle = INK; fit(g, '셋을 이기면 올라간다', m, 640 * u, w - 2 * m, 62 * u);

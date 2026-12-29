@@ -33,7 +33,11 @@ SOFTWARE.
 The data used in this project was obtained from mocap.cs.cmu.edu.
 The database was created with funding from NSF EIA-0196217.
 
-4. 글꼴: Black Han Sans, Gothic A1 (게임에 쓰는 글자만 추려 담았습니다)
+4. 두 기기를 이어 주기 (친구랑 붙기): PeerJS
+Copyright (c) 2015 Michelle Bu and Eric Zhang, http://peerjs.com
+사용 조건은 위의 MIT License와 같습니다.
+
+5. 글꼴: Black Han Sans, Gothic A1 (게임에 쓰는 글자만 추려 담았습니다)
 Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
 Gothic A1: (C) Copyright HanYang I&C Co.,Ltd. All rights reserved.
 Both are licensed under the SIL Open Font License, Version 1.1:

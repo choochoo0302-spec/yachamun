@@ -44,8 +44,9 @@
   <div id="tab-card" class="tab"><div id="wall"></div><p id="togo" class="under"></p></div>
   <div id="tab-self" class="tab" hidden><div id="turn" aria-hidden="true"></div><div class="form" id="chart"></div></div>
   <div id="tab-free" class="tab" hidden><div id="mine"></div><div id="picks"><div id="foes" class="strip" role="group" aria-label="상대"></div><div id="maps" class="strip" role="group" aria-label="싸울 곳"></div><div id="modes"></div></div></div>
+  <div id="tab-net" class="tab" hidden><div id="nmine"></div><div id="npicks"><p id="netsay" class="under" role="status"></p><div id="nmen" class="strip" role="group" aria-label="내가 될 사람"></div><div id="nmaps" class="strip" role="group" aria-label="싸울 곳"></div><div id="nmodes"><label id="nname">이름<input id="nick" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="여덟 자까지"></label><div id="nkind"></div></div></div></div>
   <div id="tab-set" class="tab" hidden><div class="form" id="sets"></div></div>
-  <nav id="nav" role="tablist" aria-label="메뉴"><button role="tab" data-tab="card">대진</button><button role="tab" data-tab="self">내 몸</button><button role="tab" data-tab="free">자유 대결</button><button role="tab" data-tab="set">설정</button></nav>
+  <nav id="nav" role="tablist" aria-label="메뉴"><button role="tab" data-tab="card">대진</button><button role="tab" data-tab="self">내 몸</button><button role="tab" data-tab="free">자유 대결</button><button role="tab" data-tab="net">온라인</button><button role="tab" data-tab="set">설정</button></nav>
 </section>
 
 <section id="bout" class="sheet over" aria-label="전단"><button id="fold" class="shut">접어 두기</button><div class="open"><div class="sheetp"></div><div class="tabs"></div></div><div class="note" id="boutnote"></div></section>
@@ -66,7 +67,12 @@
   <button id="helpback" class="slab">알겠다</button>
 </div></section>
 
-<section id="pause" class="sheet over"><div class="banner"><h2>잠깐</h2><button id="resume" class="slab">계속 싸우기</button><button id="how2" class="plain">조작법</button><button id="quit" class="plain">그만두고 나가기</button></div></section>
+<section id="dial" class="sheet over" aria-label="방 번호"><div class="banner"><h2>방 번호</h2><input id="dialno" type="tel" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="다섯 자리" aria-label="방 번호 다섯 자리"><button id="dialgo" class="slab">들어가기</button><button id="dialno_" class="plain">닫기</button></div></section>
+
+<section id="gone" class="sheet over"><div class="banner"><h2 id="goneword">끊겼다</h2><p id="gonewhy"></p><button id="goneback" class="slab">방으로</button></div></section>
+<p id="toast" role="status"></p>
+
+<section id="pause" class="sheet over"><div class="banner"><h2>잠깐</h2><p id="pausenote" hidden>친구는 멈추지 않는다.</p><button id="resume" class="slab">계속 싸우기</button><button id="how2" class="plain">조작법</button><button id="quit" class="plain">그만두고 나가기</button></div></section>
 
 <section id="end" class="sheet over"><div class="open"><div class="sheetp" id="endpic"></div><div class="endrows"><ul id="stats"></ul></div><div class="tabs" id="endtabs"></div></div><p class="sr" id="endline" role="status"></p></section>
 

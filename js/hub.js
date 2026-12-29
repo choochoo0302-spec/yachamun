@@ -3,7 +3,8 @@ import { RANKS, KINDS, RULE, PARTS, UPS, GEAR, word, won } from './career.js';
 import { flyer, daypage, roll, sheet as blank, stock, wa } from './paper.js';
 import { rng, clamp } from './math.js';
 import { at } from './unpack.js';
-const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+const $ = id => document.getElementById(id);
+export const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const S = (n, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
@@ -30,9 +31,10 @@ export class Hub {
   }
   tab(k) {
     if (!$('tab-' + k)) k = 'card'; const was = this.at; this.at = k; for (const b of document.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
-    for (const t of ['card', 'self', 'free', 'set']) { const e = $('tab-' + t); e.hidden = t !== k; e.classList.toggle('in', t === k && was !== k); } document.body.dataset.tab = k; this[{ card: 'cards', self: 'self', free: 'free', set: 'sets' }[k]](); this.on.tab(k);
+    for (const t of ['card', 'self', 'free', 'net', 'set']) { const e = $('tab-' + t); e.hidden = t !== k; e.classList.toggle('in', t === k && was !== k); } document.body.dataset.tab = k; this[{ card: 'cards', self: 'self', free: 'free', net: 'net', set: 'sets' }[k]](); this.on.tab(k);
   }
-  draw() { this.line(); this[{ card: 'cards', self: 'self', free: 'free', set: 'sets' }[this.at]](); }
+  draw() { this.line(); this[{ card: 'cards', self: 'self', free: 'free', net: 'net', set: 'sets' }[this.at]](); }
+  net() { this.on.net(); }
 
   line() {
     const s = this.life.s, n = this.life.need, top = s.rank >= RANKS.length - 1; $('rank').textContent = RANKS[s.rank]; $('purse').textContent = won(s.money); const g = $('gauge'); g.replaceChildren(...(top ? [] : tally(s.pts, n))); g.setAttribute('aria-label', top ? '가장 높은 자리' : `승급까지 ${Math.max(0, n - s.pts)}점`);
@@ -46,7 +48,7 @@ export class Hub {
   // ---- the wall
   fw() { const f = $('wall').firstElementChild; return f ? f.offsetWidth + 16 : 300; }
   lean() { const w = $('wall'), m = w.scrollLeft + w.clientWidth / 2; for (const f of w.children) { const d = clamp((f.offsetLeft + f.offsetWidth / 2 - m) / (f.offsetWidth || 1), -1.3, 1.3); f.style.setProperty('--d', d.toFixed(3)); f.style.setProperty('--e', Math.abs(d).toFixed(3)); } }
-  async bill(c, w, o = {}) { const M = this.on.maps[c.map], foes = await Promise.all((o.men || c.foes).map(async k => ({ title: k === this.on.me ? '나' : (o.vs ? this.on.foe(k) : this.who(k)).title, img: await this.on.img(k) }))); return flyer({ id: c.id, foes, place: M.name, map: c.map, day: this.life.s.day, prize: c.prize, fee: c.fee, kind: c.kind, trial: c.trial, done: c.done, torn: c.done ? 2 + (c.id.length * 7 + c.prize) % 3 : 0, ...o }, w); }
+  async bill(c, w, o = {}) { const M = this.on.maps[c.map], foes = await Promise.all((o.men || c.foes).map(async (k, i) => ({ title: o.names ? o.names[i] : k === this.on.me ? '나' : (o.vs ? this.on.foe(k) : this.who(k)).title, img: await this.on.img(k) }))); return flyer({ id: c.id, foes, place: M.name, map: c.map, day: this.life.s.day, prize: c.prize, fee: c.fee, kind: c.kind, trial: c.trial, done: c.done, torn: c.done ? 2 + (c.id.length * 7 + c.prize) % 3 : 0, ...o }, w); }
   // the empty sheet first, the print as soon as the pictures are here
   put(box, key, w, make, first) {
     const had = this.kept.get(key); if (had) { box.append(had); return; } const c = blank(w, w * 1.44); stock(c.getContext('2d'), c.width, c.height, key.split('|')[1], rng(3)); box.append(c);
@@ -114,7 +116,7 @@ export class Hub {
 }
 
 // brings one of a strip into its middle, as far as the strip goes
-function middle(strip, e) { const a = strip.getBoundingClientRect(), b = e.getBoundingClientRect(); strip.scrollLeft += b.left - a.left - (a.width - b.width) / 2; }
+export function middle(strip, e) { const a = strip.getBoundingClientRect(), b = e.getBoundingClientRect(); strip.scrollLeft += b.left - a.left - (a.width - b.width) / 2; }
 
 // the strokes of the right thumb, drawn: a pad, where it starts and which way it goes
 const WAYS = [['막기', null], ['스트레이트', 'M37 40V14M37 14l-7 8M37 14l7 8'], ['훅', 'M56 40C56 18 38 14 18 24M18 24l10-1M18 24l4 9'], ['어퍼컷', 'M50 58C58 40 48 22 34 13M34 13l2 10M34 13l10 0'], ['몸통', 'M37 34V60M37 60l-7-8M37 60l7-8']];
